@@ -220,6 +220,11 @@ registry:
   attributes, and browser audit timeout diagnostics. Version 0.1.2 was already
   published before its release branch merged, so the combined changes use a new
   patch version.
+  0.1.4 repins future-css for the general utilities Agent 206 had been writing
+  locally (`.fc-u-overline`, `.fc-u-break-anywhere`, `.fc-u-mono`,
+  `.fc-u-select-all`, `.fc-cluster--inline`), and text utilities that follow a
+  surface's content context. The model crates are unchanged from
+  their published 0.1.0.
 - docs.rs builds with every feature (configured in the library manifest).
 - The demo's web build published per release, linked from the docs and the README.
 - A compatibility table between `fc-dioxus` versions, Dioxus versions, and future-css
