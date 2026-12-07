@@ -392,6 +392,8 @@ pub enum Availability {
 `aria-disabled` alone does not stop activation, so every component that accepts
 `Availability` also drops its own event handlers while `Unavailable`. That check lives in
 one helper, `Availability::guard(handler)`, so no component forgets it.
+`Availability::enabled_when(condition)` builds `Enabled` or `Disabled` from a condition,
+so applications do not spell out the same `if`/`else` at every control.
 
 ### Accessible names: `AccessibleName`, `Alt`, `Label`
 
