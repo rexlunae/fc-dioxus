@@ -511,6 +511,11 @@ pub struct ButtonProps {
     #[props(extends = GlobalAttributes, extends = button)] pub attributes: Vec<Attribute>,
     pub children: Element,
 }
+
+/// The classes of a Button, for an element that can't be a button (a label
+/// that opens a file picker). Classes only: no states, no naming.
+pub struct ButtonLook { pub variant: ButtonVariant, pub size: ButtonSize, pub icon_only: bool }
+impl ButtonLook { pub fn class(self) -> String; }
 ```
 
 - `Button { icon_label, .. }` is the icon-only layout for arbitrary children; prefer
@@ -674,6 +679,10 @@ pub enum Necessity { #[default] Unmarked, Required, Optional }
     #[props(default)] availability: Availability, #[props(default)] readonly: bool,
     #[props(extends = GlobalAttributes, extends = input)] attributes: Vec<Attribute>) -> Element;
 #[component] fn Textarea(/* same as Input, minus type; plus rows */) -> Element;
+/// The classes of an Input, for a native input that must stay uncontrolled
+/// (a secret never rendered back as `value`). Classes only: no field wiring.
+pub struct InputLook { pub variant: InputVariant, pub size: InputSize }
+impl InputLook { pub fn class(self) -> String; }
 
 #[component] fn InputGroup(children: Element) -> Element;
 #[component] fn InputAddon(children: Element) -> Element;   // __addon; control gets __control
