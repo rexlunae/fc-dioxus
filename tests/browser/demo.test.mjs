@@ -10,6 +10,14 @@ import { serve } from "../../tools/serve.mjs";
 const chromePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(path => path && existsSync(path));
 assert.ok(chromePath, "Chrome is required; no browser means failure, never a skipped suite. Set CHROME_PATH.");
 const axe = readFileSync(new URL("../../node_modules/axe-core/axe.min.js", import.meta.url), "utf8");
+// The same script applications get as fc_dioxus::testing::READABLE_TEXT_SCRIPT.
+const readableText = readFileSync(new URL("../../crates/fc-dioxus/src/readable-text.js", import.meta.url), "utf8");
+async function assertReadable(context) {
+  await evaluate(readableText);
+  const result = await evaluate("fcReadableText(document.body)");
+  assert.ok(result.checked > 100, `${context}: only ${result.checked} text nodes measured`);
+  assert.deepEqual(result.failures, [], `${context}: text below its WCAG AA contrast minimum`);
+}
 // Every WCAG rule still runs. The harness consumes violations only; avoid
 // generating unused per-node selectors for passing/incomplete results.
 let server, chrome, profile, ws;
@@ -117,9 +125,55 @@ for (const theme of ["light", "dark"]) for (const dir of ["ltr", "rtl"]) {
     assert.ok(layout.dividers.every(d => d.width > 0 && d.height > 0 && d.border > 0), JSON.stringify(layout.dividers));
   const audit = await evaluate("axe.run(document, { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }).then(r => r.violations.map(v => ({id:v.id, impact:v.impact, nodes:v.nodes.map(n => [n.target, n.any.map(a => a.message)])})))", AXE_TIMEOUT);
     assert.deepEqual(audit, [], "axe must report zero WCAG A/AA violations");
+    // Every component, every state: each piece of text against what is painted behind it.
+    await assertReadable(`fixtures ${theme}/${dir}`);
+    // Text the check measures must be on screen, not clipped by its container.
+    const captionLinks = await evaluate(`[...document.querySelectorAll('.fc-carousel__caption a.fc-btn')].map(link => {
+      link.scrollIntoView({ block: 'center', inline: 'nearest' });
+      const box = link.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return box.height > 0 && link.contains(hit);
+    })`);
+    assert.ok(captionLinks.length > 0 && captionLinks.every(Boolean), `caption button links visible: ${JSON.stringify(captionLinks)}`);
     assert.deepEqual(exceptions, [], "no uncaught browser errors");
   });
 }
+
+test("the readable-text check fails faded groups, colours between gradient stops and unreadable images it can see", async () => {
+  pageContext = "readable-text cases";
+  await send("Page.navigate", { url: "about:blank" });
+  await until("location.href === 'about:blank'");
+  await evaluate(`document.body.innerHTML = \`
+    <p id="plain" style="color:#000;background:#fff">plain</p>
+    <div style="opacity:.3;background:#fff"><p id="faded" style="color:#000;background:#fff">faded</p></div>
+    <div style="background:linear-gradient(#000,#fff)"><p id="between" style="color:#757575">between</p></div>
+    <div style="background:linear-gradient(#000,#222)"><p id="dark" style="color:#fff">dark</p></div>
+    <div style="background:linear-gradient(to right,#000 50%,#fff 50%)"><p id="hard" style="color:#757575">hard</p></div>
+    <div style="background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p id="covered" style="color:#000;background:#fff">covered</p></div>
+    <div style="background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p id="seen" style="color:#000;background:rgb(255 255 255 / .5)">seen</p></div>
+    <div style="background-color:#000;background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p style="margin:0"><span id="overflow" style="display:inline-block;inline-size:2em;white-space:nowrap;color:#000;background:#fff">overflowing text</span></p></div>
+    <div style="background-color:#000"><p style="margin:0"><span id="spill" style="display:inline-block;inline-size:2em;white-space:nowrap;color:#000;background:#fff">spilling text</span></p></div>
+    <div style="background-image:none, linear-gradient(#000, #111)"><p id="none-layer" style="color:#fff">none layer</p></div>
+    <div style="background:linear-gradient(90deg, black 40%, black 20%, white, white 50%)"><p id="clamped" style="color:#757575">clamped</p></div>
+    <div style="background-color:#000;background-image:linear-gradient(90deg, rgb(255 255 255 / .4) 50%, transparent 50%), linear-gradient(90deg, transparent 50%, rgb(255 255 255 / .4) 50%)"><p id="aligned" style="color:#fff">aligned</p></div>
+    <div style="inline-size:1000px;background:linear-gradient(90deg, black 49%, white 49.9%)"><p id="narrow" style="color:#757575">narrow</p></div>
+    <div style="background-color:#000;background-image:linear-gradient(90deg, rgb(255 255 255 / .4) 50%, transparent 50%), linear-gradient(90deg, transparent 50%, rgb(255 255 255 / .4) 50%);background-size:400px 100%, 200px 100%;background-repeat:no-repeat"><p id="offset" style="color:#fff">offset</p></div>
+    <div style="background:#000"><div style="background:#fff;inline-size:3em"><div style="background:#000;inline-size:3em"><span id="nested" style="display:inline-block;inline-size:3em;white-space:nowrap;color:#fff">nested fills overflowing</span></div></div></div>
+    <div style="overflow:clip;block-size:0"><div id="pop" popover style="margin:0;inset:auto;top:0;left:0;color:#000;background:#fff"><p id="popped" style="margin:0">popped</p></div></div>
+    <div style="background-image:linear-gradient(10deg, #000, #fff), linear-gradient(50deg, rgb(255 0 0 / .5), rgb(0 0 255 / .5)), linear-gradient(100deg, rgb(0 255 0 / .5), rgb(255 0 255 / .5)), linear-gradient(170deg, rgb(0 0 0 / .5), rgb(255 255 0 / .5))"><p id="tangled" style="color:#757575">tangled</p></div>
+  \`; document.getElementById("pop").showPopover(); true`);
+  await evaluate(readableText);
+  const result = await evaluate("fcReadableText(document.body)");
+  // Measured: all but "seen" and "overflow", which sit partly on an image, and
+  // "tangled", whose layers would take more combinations than the work budget.
+  assert.equal(result.checked, 14);
+  const failed = result.failures.map(failure => [failure.path, failure.reason ? "unmeasurable" : "contrast"]).sort();
+  assert.deepEqual(failed, [
+    ["p#between", "contrast"], ["p#clamped", "contrast"], ["p#faded", "contrast"],
+    ["p#narrow", "contrast"], ["p#offset", "contrast"], ["p#seen", "unmeasurable"],
+    ["p#tangled", "unmeasurable"], ["span#overflow", "unmeasurable"], ["span#spill", "contrast"],
+  ]);
+});
 
 test("theme controls, direction, source disclosure, focus visibility and copy feedback work", async () => {
   await load("fixtures=false&theme=light&dir=ltr", 1200);
@@ -203,6 +257,7 @@ test("every upstream preset changes rendered styling in light and dark and passe
       appearances.add(JSON.stringify(appearance.appearance));
       const violations = await evaluate("axe.run(document,{resultTypes:['violations'],runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>[n.target,n.any.map(a=>a.message)])})))", AXE_TIMEOUT);
       assert.deepEqual(violations, [], `${preset}/${scheme} accessibility`);
+      await assertReadable(`${preset}/${scheme}`);
     }
     assert.equal(appearances.size, presets.length, "each stock design must have a distinct computed appearance");
   }

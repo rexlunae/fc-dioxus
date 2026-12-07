@@ -112,3 +112,42 @@ fn stock_preset_values_match_the_entire_upstream_vocabulary() {
         assert_eq!(DemoOptions::from_query(&query).design, *preset);
     }
 }
+
+#[test]
+fn text_keeps_role_for_the_aria_attribute() {
+    let html = dioxus_ssr::render_element(rsx! {
+        Text { type_role: Some(TypeRole::Title), role: "status", tone: TextTone::Muted, "Saved" }
+    });
+    assert!(html.contains(r#"role="status""#), "{html}");
+    assert!(html.contains(TypeRole::Title.class()), "{html}");
+    assert!(html.contains("fc-u-text-muted"), "{html}");
+}
+
+#[test]
+fn looks_match_the_components_they_stand_in_for() {
+    let button = dioxus_ssr::render_element(rsx! {
+        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm, icon_label: AccessibleName::try_from("Attach").ok(), "+" }
+    });
+    let look = ButtonLook {
+        variant: ButtonVariant::Ghost,
+        size: ButtonSize::Sm,
+        icon_only: true,
+    }
+    .class();
+    assert!(
+        button.contains(&format!(r#"class="{look}""#)),
+        "{look} vs {button}"
+    );
+    let input = dioxus_ssr::render_element(rsx! {
+        Input { size: InputSize::Sm, variant: InputVariant::Filled }
+    });
+    let look = InputLook {
+        size: InputSize::Sm,
+        variant: InputVariant::Filled,
+    }
+    .class();
+    assert!(
+        input.contains(&format!(r#"class="{look}""#)),
+        "{look} vs {input}"
+    );
+}

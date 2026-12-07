@@ -774,6 +774,16 @@
     border: var(--fc-border-width-control, var(--fc-border-width-thin)) solid transparent;
     border-radius: var(--fc-btn-radius, var(--fc-radius-lg));
 
+    /*
+     * A button with no variant still sets both colours. The reset makes a
+     * button inherit its text colour but leaves the UA's ButtonFace fill, so a
+     * bare .fc-btn on a card painted muted text on the system grey: 2.8:1 in
+     * dark mode. Every variant below replaces this pair.
+     */
+    background-color: var(--fc-color-bg-surface);
+    color: var(--fc-color-text-default);
+    border-color: var(--fc-color-border-interactive);
+
     font-family: inherit;
     font-size: var(--fc-font-size-sm);
     font-weight: var(--fc-font-weight-medium);
@@ -906,8 +916,14 @@
       border-color: color-mix(in oklab, var(--fc-color-border-interactive), var(--fc-color-text-default) 40%);
     }
 
+    /* Secondary is filled at rest, so its states tint that fill rather than
+       turning see-through: on an inverse or coloured surface a translucent
+       hover would put its dark label on a dark ground. */
     .fc-btn--secondary:hover,
-    .fc-btn--cancel:hover,
+    .fc-btn--cancel:hover {
+      background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-hover-overlay) * 100%), var(--fc-color-bg-surface));
+    }
+
     .fc-btn--ghost:hover,
     .fc-btn--tertiary:hover {
       background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-hover-overlay) * 100%), transparent);
@@ -937,7 +953,10 @@
   }
 
   .fc-btn--secondary:active,
-  .fc-btn--cancel:active,
+  .fc-btn--cancel:active {
+    background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-pressed-overlay) * 100%), var(--fc-color-bg-surface));
+  }
+
   .fc-btn--ghost:active,
   .fc-btn--tertiary:active {
     background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-pressed-overlay) * 100%), transparent);
@@ -3259,9 +3278,11 @@
   /* ---- State ------------------------------------------------------------- */
 
   /* A dimmed input row rather than a color change: the output may be frozen or
-     erroring, and a user needs to know the session is over, not merely idle. */
+     erroring, and a user needs to know the session is over, not merely idle.
+     0.7 is the most the green prompt can fade and still hold 4.5:1 on the
+     terminal background (0.6 left it at 4.3:1). */
   .fc-terminal[data-fc-state="disconnected"] .fc-terminal__input-row {
-    opacity: 0.6;
+    opacity: 0.7;
   }
 
   @media (forced-colors: active) {
@@ -9786,8 +9807,11 @@
      * selected text by default. These are private names: assigning the public
      * slots here would discard a value the consumer set on an ancestor.
      */
-    --fc-nav-current-meta: var(--fc-nav-selected-fg, var(--fc-color-text-subtle));
+    --fc-nav-current-meta: var(--fc-nav-selected-fg, var(--fc-color-accent-text));
     --fc-nav-current-focus: var(--fc-nav-selected-fg, var(--fc-color-focus-ring));
+    /* A muted pill under selected text is unreadable once the selection is a
+       solid fill; a tint of the count's own colour works on any selected surface. */
+    --fc-nav-current-meta-bg: color-mix(in oklab, currentColor calc(var(--fc-opacity-hover-overlay) * 100%), transparent);
     border-inline-start-color: var(--fc-color-accent-border);
     font-weight: var(--fc-font-weight-medium);
   }
@@ -9838,7 +9862,7 @@
     flex-shrink: 0;
     min-inline-size: 1.25rem;
     padding-inline: var(--fc-space-1-5);
-    background-color: var(--fc-color-bg-muted);
+    background-color: var(--fc-nav-current-meta-bg, var(--fc-color-bg-muted));
     color: var(--fc-nav-meta-fg, var(--fc-nav-current-meta, var(--fc-color-text-muted)));
     border-radius: var(--fc-radius-full);
     font-size: var(--fc-font-size-xs);
@@ -12349,8 +12373,22 @@
     padding: var(--fc-space-3);
     background-color: var(--fc-color-bg-inverse);
     color: var(--fc-color-text-inverse);
+    /* Content on the scrim (links, ghost and subtle buttons) takes the inverse
+       foreground, as on any surface that sets its own content context. */
+    --fc-content-fg: var(--fc-color-text-inverse);
+    --fc-content-muted: var(--fc-color-text-inverse);
+    --fc-content-link: var(--fc-color-text-inverse);
+    --fc-content-danger: var(--fc-color-text-inverse);
     font-size: var(--fc-font-size-sm);
     font-weight: var(--fc-font-weight-medium);
+  }
+
+  /* A link keeps the page's link colour by default, which is unreadable on the
+     inverse scrim; it takes the caption's colour and keeps its underline. A
+     link styled as a button paints its own fill and keeps its own colour. */
+  .fc-carousel__caption a:not(.fc-btn) {
+    color: inherit;
+    text-decoration-line: underline;
   }
 
   /* Hero: one large item at a time, with the next just visible. */
@@ -12943,8 +12981,8 @@
    */
   .fc-u-text-default { color: var(--fc-content-fg, var(--fc-color-text-default)); }
   .fc-u-text-muted { color: var(--fc-content-muted, var(--fc-color-text-muted)); }
-  .fc-u-text-accent { color: var(--fc-color-accent-text); }
-  .fc-u-text-danger { color: var(--fc-color-danger-text); }
+  .fc-u-text-accent { color: var(--fc-content-link, var(--fc-color-accent-text)); }
+  .fc-u-text-danger { color: var(--fc-content-danger, var(--fc-color-danger-text)); }
 
   .fc-u-bg-canvas { background-color: var(--fc-color-bg-canvas); }
   .fc-u-bg-surface { background-color: var(--fc-color-bg-surface); }

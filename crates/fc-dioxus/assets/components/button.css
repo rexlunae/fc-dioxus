@@ -51,6 +51,16 @@
     border: var(--fc-border-width-control, var(--fc-border-width-thin)) solid transparent;
     border-radius: var(--fc-btn-radius, var(--fc-radius-lg));
 
+    /*
+     * A button with no variant still sets both colours. The reset makes a
+     * button inherit its text colour but leaves the UA's ButtonFace fill, so a
+     * bare .fc-btn on a card painted muted text on the system grey: 2.8:1 in
+     * dark mode. Every variant below replaces this pair.
+     */
+    background-color: var(--fc-color-bg-surface);
+    color: var(--fc-color-text-default);
+    border-color: var(--fc-color-border-interactive);
+
     font-family: inherit;
     font-size: var(--fc-font-size-sm);
     font-weight: var(--fc-font-weight-medium);
@@ -183,8 +193,14 @@
       border-color: color-mix(in oklab, var(--fc-color-border-interactive), var(--fc-color-text-default) 40%);
     }
 
+    /* Secondary is filled at rest, so its states tint that fill rather than
+       turning see-through: on an inverse or coloured surface a translucent
+       hover would put its dark label on a dark ground. */
     .fc-btn--secondary:hover,
-    .fc-btn--cancel:hover,
+    .fc-btn--cancel:hover {
+      background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-hover-overlay) * 100%), var(--fc-color-bg-surface));
+    }
+
     .fc-btn--ghost:hover,
     .fc-btn--tertiary:hover {
       background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-hover-overlay) * 100%), transparent);
@@ -214,7 +230,10 @@
   }
 
   .fc-btn--secondary:active,
-  .fc-btn--cancel:active,
+  .fc-btn--cancel:active {
+    background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-pressed-overlay) * 100%), var(--fc-color-bg-surface));
+  }
+
   .fc-btn--ghost:active,
   .fc-btn--tertiary:active {
     background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-pressed-overlay) * 100%), transparent);

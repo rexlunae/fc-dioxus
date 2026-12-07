@@ -217,6 +217,28 @@ impl InputType {
 
 struct InGroup;
 
+/// The look of an [`Input`] for a native `input` that must stay uncontrolled,
+/// such as a secret that should never be rendered back as a `value`. Prefer
+/// [`Input`] otherwise: this gives the classes only, not its field wiring.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct InputLook {
+    /// Visual style.
+    pub variant: InputVariant,
+    /// Target size.
+    pub size: InputSize,
+}
+
+impl InputLook {
+    /// The class attribute, the same as [`Input`] renders outside a group.
+    #[must_use]
+    pub fn class(self) -> String {
+        ClassList::new(INPUT.block())
+            .with_modifier(INPUT, self.variant)
+            .with_modifier(INPUT, self.size)
+            .to_string()
+    }
+}
+
 /// A single-line text input. Inside a [`Field`] it is labelled automatically; anywhere
 /// else, give it an `aria_label`.
 #[component]

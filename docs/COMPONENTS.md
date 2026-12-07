@@ -436,58 +436,52 @@ so `theme-picker.css` stays in `coverage-pending.toml` until it lands.
 
 ### Layout (`layout.css`)
 
-```rust
-fc_modifier! { pub enum Space for "…" { #[default] Default => None, S0 => "0", S1 => "1",
-    S2 => "2", S3 => "3", S4 => "4", S6 => "6", S8 => "8" } }
-```
-
-Each primitive declares only the steps its CSS defines (the macro makes that one line
-each), so `Stack` offers `0, 1, 2, 3, 4, 6, 8` and `Cluster` `0, 1, 2, 3, 4, 6`.
+Each primitive renders one element, chosen with `tag: HtmlTag` (`Div` by default; also
+`Span`, `P`, `Section`, `Article`, `Aside`, `Header`, `Footer`, `Main`, `Nav`, `Ul`, `Ol`,
+`Li`, `Strong`, `Em`, `Small`, `Code`, `Pre`), so semantics stay with the author. Every
+primitive takes `class`, global attributes and `utilities: Vec<Utility>`. Gap enums
+declare only the steps the CSS defines.
 
 | Component | Props |
 | --- | --- |
-| `Stack` | `gap: StackGap`, `inline: bool` (`--inline`), `as_: Tag` (default `div`) |
-| `Cluster` | `gap: ClusterGap`, `justify: ClusterJustify` (`Start`, `Center`, `End`, `Between`), `align: ClusterAlign` (`Center` default, `Top`, `Stretch`) |
+| `Stack` | `gap: StackGap` (`S0`, `S1`, `S2`, `S3`, `S4`, `S6`, `S8`), `inline: bool` (`--inline`) |
+| `Cluster` | `gap: ClusterGap` (`S0`…`S6`), `justify: ClusterJustify` (`Start`, `Center`, `End`, `Between`), `align: ClusterAlign` (`Center`, `Top`, `Stretch`), `inline: bool` (`--inline`, an icon and its label inside a title) |
+| `GridAuto` | `gap: GridAutoGap` (`S0`, `S2`, `S4`, `S6`), `min: GridAutoMin` (`Default`, `Dense`, `Wide`) |
 | `Center` | none |
 | `Container` | `width: ContainerWidth` (`Default`, `Narrow`, `Wide`) |
-| `Sidebar` / `SidebarMain` | `side: Element` and main `children`; collapse is the CSS's intrinsic wrap, no prop |
-| `GridAuto` | `gap: GridAutoGap` (`0, 2, 4, 6`), `dense: bool`, `wide: bool` |
-| `ScrollX` | `hide_scrollbar: bool` (`--hide`), required `label: AccessibleName` because a scroll region must be focusable and named (2.1.1) |
-| `Truncate` | `text: Clipped` (single line) |
-| `Clamp` | `text: Clipped`, `lines: ClampLines` (`Two`, `Three`) |
-
-`Tag` is a small enum of the elements a layout primitive may render (`Div`, `Section`,
-`Ul`, `Ol`, `Nav`, `Header`, `Footer`, `Main`, `Aside`, `Article`), so semantics stay with
-the author without a stringly typed tag.
+| `Sidebar` / `SidebarMain` | side columns as children, main column in `SidebarMain`; collapse is the CSS's intrinsic wrap |
+| `ScrollX` | required `label: AccessibleName`, because a scroll region must be focusable and named (2.1.1); `hide_scrollbar: bool` (`--hide`) |
+| `Truncate` | `text: Clipped`, `tag` (default `Div`: the ellipsis needs a block box); declares `data-fc-truncated` and keeps the full value as the title |
+| `Clamp` | `text: String`, `lines: ClampLines` (`Two`, `Three`); declares `data-fc-truncated` |
 
 `GridAuto` renders `.fc-grid-auto`; `.fc-grid` belongs to the data grid, `DataGrid`. The
 layout primitive was renamed to `-auto` after the two sharing `.fc-grid` broke the data
 grid's columns, the bug upstream's AGENTS.md records.
 
-### Typography (`type.css`)
+### Typography (`type.css`) and text utilities
 
 ```rust
-pub enum TypeRole { Body, BodySmall, Title, Label, Code, Heading1, Heading2, Heading3,
-    Heading4, Heading5, Heading6 }
-
-#[component] fn Text(role: TypeRole, #[props(default)] as_: TextTag, children: Element) -> Element;
-#[component] fn Heading(level: HeadingLevel, #[props(default)] role: Option<TypeRole>,
-    children: Element) -> Element;
+#[component] fn Text(tag: HtmlTag /* default P */, type_role: Option<TypeRole>, tone: TextTone,
+    overline: bool, mono: bool, tabular: bool, prewrap: bool, break_anywhere: bool,
+    select_all: bool, utilities: Vec<Utility>, children: Element) -> Element;
 ```
 
-`Heading` always renders a real `h1` to `h6`; `role` changes appearance only, matching the
-CSS doc's rule that a type class never changes meaning.
+`TypeRole` is `Body`, `BodySmall`, `Title`, `Label`, `Code` and `Heading1`…`Heading6`; it
+changes appearance only, matching the CSS doc's rule that a type class never changes
+meaning. `TextTone` is `Inherit` (default), `Default`, `Muted`, `Accent` and `Danger`,
+each reading the surface's content context so muted text stays readable on a feature
+card. `overline` is a kicker above a heading or group; write its text in sentence case.
 
 ### Utilities (`utilities.css`)
 
-`VisuallyHidden` (component, `.fc-u-visually-hidden`), `Bdi` (renders `<bdi>`, the
-preferred isolation; `.fc-u-bidi` via `Bdi { span: true }`), and a `Utility` enum for
-the rest (`TextMuted`, `TextAccent`, `TextDanger`, `TextDefault`, `TextStart`,
-`TextCenter`, `TextEnd`, `Tabular`, `Prewrap`, `BgCanvas`, `BgSubtle`, `BgSurface`,
+`Utility` has one variant per utility class (`TextDefault`, `TextMuted`, `TextAccent`,
+`TextDanger`, `TextStart`, `TextCenter`, `TextEnd`, `Overline`, `Mono`, `Tabular`,
+`Prewrap`, `BreakAnywhere`, `SelectAll`, `Bidi`, `BgCanvas`, `BgSurface`, `BgSubtle`,
 `ShadowRaised`, `FullBleed`, `ScrollSmooth`, `Hidden`, `M0`, `Mt4`, `Mb4`, `P0`, `P2`,
-`P4`, `P6`, `Px4`, `Py2`) that any component accepts through `utilities: Vec<Utility>`.
-Utilities are an escape hatch; the enum keeps them typo-proof without making them a
-styling API.
+`P4`, `P6`, `Px4`, `Py2`). Layout primitives and `Text` take `utilities: Vec<Utility>`;
+a plain element takes `class: utility_classes(&[..])`. `.fc-u-visually-hidden` is
+rendered by the components that hide text, not exposed as a utility. Utilities are an
+escape hatch; the enum keeps them typo-proof without making them a styling API.
 
 ---
 
@@ -517,6 +511,11 @@ pub struct ButtonProps {
     #[props(extends = GlobalAttributes, extends = button)] pub attributes: Vec<Attribute>,
     pub children: Element,
 }
+
+/// The classes of a Button, for an element that can't be a button (a label
+/// that opens a file picker). Classes only: no states, no naming.
+pub struct ButtonLook { pub variant: ButtonVariant, pub size: ButtonSize, pub icon_only: bool }
+impl ButtonLook { pub fn class(self) -> String; }
 ```
 
 - `Button { icon_label, .. }` is the icon-only layout for arbitrary children; prefer
@@ -680,6 +679,10 @@ pub enum Necessity { #[default] Unmarked, Required, Optional }
     #[props(default)] availability: Availability, #[props(default)] readonly: bool,
     #[props(extends = GlobalAttributes, extends = input)] attributes: Vec<Attribute>) -> Element;
 #[component] fn Textarea(/* same as Input, minus type; plus rows */) -> Element;
+/// The classes of an Input, for a native input that must stay uncontrolled
+/// (a secret never rendered back as `value`). Classes only: no field wiring.
+pub struct InputLook { pub variant: InputVariant, pub size: InputSize }
+impl InputLook { pub fn class(self) -> String; }
 
 #[component] fn InputGroup(children: Element) -> Element;
 #[component] fn InputAddon(children: Element) -> Element;   // __addon; control gets __control

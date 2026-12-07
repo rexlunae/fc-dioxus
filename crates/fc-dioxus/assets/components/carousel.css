@@ -103,8 +103,22 @@
     padding: var(--fc-space-3);
     background-color: var(--fc-color-bg-inverse);
     color: var(--fc-color-text-inverse);
+    /* Content on the scrim (links, ghost and subtle buttons) takes the inverse
+       foreground, as on any surface that sets its own content context. */
+    --fc-content-fg: var(--fc-color-text-inverse);
+    --fc-content-muted: var(--fc-color-text-inverse);
+    --fc-content-link: var(--fc-color-text-inverse);
+    --fc-content-danger: var(--fc-color-text-inverse);
     font-size: var(--fc-font-size-sm);
     font-weight: var(--fc-font-weight-medium);
+  }
+
+  /* A link keeps the page's link colour by default, which is unreadable on the
+     inverse scrim; it takes the caption's colour and keeps its underline. A
+     link styled as a button paints its own fill and keeps its own colour. */
+  .fc-carousel__caption a:not(.fc-btn) {
+    color: inherit;
+    text-decoration-line: underline;
   }
 
   /* Hero: one large item at a time, with the next just visible. */

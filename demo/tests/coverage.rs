@@ -90,6 +90,9 @@ const IMPLEMENTED: &[&str] = &[
     "editor.css",
 ];
 
+/// Non-component stylesheets whose every class has a typed API.
+const WRAPPED_FOUNDATION: &[&str] = &["layout.css", "type.css", "utilities.css"];
+
 #[test]
 fn inventory_and_rendered_classes_cannot_silently_drift() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -123,6 +126,19 @@ fn inventory_and_rendered_classes_cannot_silently_drift() -> Result<(), Box<dyn 
         assert!(
             implemented.is_subset(&emitted),
             "unexercised {filename} classes: {:?}",
+            implemented.difference(&emitted).collect::<Vec<_>>()
+        );
+    }
+    // Layout primitives, type roles and utilities are wrapped by `layout`, `typography`
+    // and `utilities`. A class upstream adds to these files fails here until it has a
+    // typed API and a fixture.
+    for filename in WRAPPED_FOUNDATION {
+        let implemented = css_classes(&fs::read_to_string(
+            root.join("crates/fc-dioxus/assets").join(filename),
+        )?);
+        assert!(
+            implemented.is_subset(&emitted),
+            "{filename} classes with no fc-dioxus API or fixture: {:?}",
             implemented.difference(&emitted).collect::<Vec<_>>()
         );
     }

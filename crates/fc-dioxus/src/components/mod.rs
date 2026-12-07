@@ -28,6 +28,7 @@ pub mod field;
 pub mod git;
 pub mod grid;
 pub mod icon;
+pub mod layout;
 pub mod list;
 pub mod loading;
 pub mod masthead;
@@ -54,6 +55,8 @@ pub mod theme_picker;
 pub mod toast;
 pub mod tool_call;
 pub mod toolbar;
+pub mod typography;
+pub mod utilities;
 pub mod webview;
 
 use crate::core::state::HeadingLevel;
