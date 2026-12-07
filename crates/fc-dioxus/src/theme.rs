@@ -365,9 +365,11 @@ pub enum Stylesheets {
     #[default]
     Automatic,
     /// Embed the generated upstream bundle for hosts without stylesheet asset loading.
-    /// Includes every component stylesheet; the host's CSP must permit inline styles.
+    /// Includes every component stylesheet and the designs and palettes; the host's CSP
+    /// must permit inline styles.
     Inline,
-    /// The application already loads the upstream bundle.
+    /// The application already loads the upstream bundle, and `themes.css` for any
+    /// design or palette.
     External,
 }
 
@@ -387,6 +389,14 @@ pub(crate) fn use_stylesheets() -> bool {
     try_consume_context::<ReadSignal<Stylesheets>>()
         .is_none_or(|policy| *policy.read() == Stylesheets::Automatic)
 }
+
+/// What [`Stylesheets::Inline`] embeds: upstream's bundle, then its themes stylesheet,
+/// which the bundle leaves out and [`Stylesheets::Automatic`] links separately.
+const INLINE_CSS: &str = concat!(
+    include_str!("../assets/future-css.css"),
+    "\n",
+    include_str!("../assets/themes.css")
+);
 
 /// Props for the root theme and CSS provider.
 #[derive(Props, Clone, PartialEq)]
@@ -490,8 +500,10 @@ pub fn FutureCss(props: FutureCssProps) -> Element {
     rsx! {
         if props.stylesheets == Stylesheets::Inline {
             // Text children also work on hosts without an HTML parser provider.
-            // Only the pinned, generated bundle is embedded; never consumer CSS.
-            style { {include_str!("../assets/future-css.css")} }
+            // Only the pinned, generated bundle is embedded; never consumer CSS. Upstream's
+            // bundle leaves the designs and palettes out, so they follow it: without them
+            // every design and palette paints the default tokens.
+            style { {INLINE_CSS} }
         }
         if props.stylesheets == Stylesheets::Automatic {
             document::Stylesheet { href: assets::LAYERS_CSS }

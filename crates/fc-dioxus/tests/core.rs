@@ -8,7 +8,12 @@ use std::{cell::RefCell, rc::Rc};
 #[test]
 fn inline_stylesheets_embed_the_generated_bundle_without_component_links() {
     let bundle = include_str!("../assets/future-css.css");
-    assert!(!bundle.to_ascii_lowercase().contains("</style"));
+    // The bundle leaves the designs and palettes out; inline delivery must still carry them.
+    let themes = include_str!("../assets/themes.css");
+    assert!(!bundle.contains("[data-fc-palette=\"ember\"]"));
+    for css in [bundle, themes] {
+        assert!(!css.to_ascii_lowercase().contains("</style"));
+    }
     let render = |stylesheets| {
         dioxus_ssr::render_element(rsx! {
             FutureCss { stylesheets,
@@ -19,6 +24,11 @@ fn inline_stylesheets_embed_the_generated_bundle_without_component_links() {
     };
     let inline = render(Stylesheets::Inline);
     assert!(inline.contains(bundle));
+    assert!(inline.contains(themes));
+    assert!(
+        inline.find(bundle) < inline.find(themes),
+        "themes follow the bundle"
+    );
     assert_eq!(inline.matches("<style").count(), 1);
     assert!(!inline.contains("<link"));
     assert!(inline.contains("fc-button") && inline.contains("fc-card"));

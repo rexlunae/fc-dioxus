@@ -582,7 +582,10 @@ draws the check mark as `âœ“`. `tests/encoding.rs` holds both halves: the ve
 are ASCII, and every stylesheet asset keeps them that way.
 
 Consumers who already load `future-css.css` themselves set `FutureCss { stylesheets:
-Stylesheets::External }` and the components emit no stylesheet links.
+Stylesheets::External }` and the components emit no stylesheet links. Upstream's bundle
+leaves the designs and palettes out, so those consumers also load `themes.css`;
+`Stylesheets::Inline` embeds it after the bundle, and `Automatic` links it with the
+foundation files.
 
 ### Theme
 
