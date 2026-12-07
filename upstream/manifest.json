@@ -1,11 +1,11 @@
 {
   "upstream": {
     "repo": "https://github.com/rexlunae/future-css",
-    "rev": "52d10d0d7a6a1dfb32ea91f69333a1ab06092212",
+    "rev": "366fcb7eaedbd10cb7f4d6a7bf99e8e0f7bd25f5",
     "version": "0.0.0"
   },
   "files": {
-    "crates/fc-dioxus/Cargo.toml": "72cf288a9c23ad084a91a54b5d09d675939b1138dfbffd2fab8f969bdaf8520e",
+    "crates/fc-dioxus/Cargo.toml": "2d9ce43cc24f81bdc3974c2a4850847abaf9c764eec5835318e32bd83dc45c21",
     "crates/fc-dioxus/assets/base.css": "c774828a3d99d8048fb45af0931b6b0082d70d913d2964ad2f88da3dd66ed9a6",
     "crates/fc-dioxus/assets/components/agent-status.css": "02a82668d945c67c3e0b0c17a1f00a95cf51b269e2550e3f31ce46b26efb7238",
     "crates/fc-dioxus/assets/components/alert.css": "86ba085af5a38c69e5c715c68bd4ef90f223bdee12aa7c63721628172ed8d9b6",
