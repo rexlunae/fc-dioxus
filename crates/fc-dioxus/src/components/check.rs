@@ -36,6 +36,16 @@ pub enum CheckState {
     /// Some but not all of what it governs is checked.
     Mixed,
 }
+impl From<bool> for CheckState {
+    /// `On` for `true` and `Off` for `false`; only a parent computes `Mixed`.
+    fn from(checked: bool) -> Self {
+        if checked {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
 
 fn stylesheet() -> Element {
     rsx! { if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_CHECK_CSS } } }
@@ -300,5 +310,16 @@ pub fn SwitchRow(
             SwitchInput { label: ControlName::Wrapped, size, checked: state.get(), onchange: move |value| state.set(value),
                 invalid: false, availability, class: None, attributes: Vec::new() }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CheckState;
+
+    #[test]
+    fn a_bool_is_on_or_off_never_mixed() {
+        assert_eq!(CheckState::from(true), CheckState::On);
+        assert_eq!(CheckState::from(false), CheckState::Off);
     }
 }
