@@ -103,7 +103,9 @@ after(async () => {
   ws?.close();
   if (chrome && chrome.exitCode === null) { const exited = new Promise(resolve => chrome.once("exit", resolve)); chrome.kill(); await exited; }
   await server?.close();
-  if (profile) await rm(profile, { recursive: true, force: true });
+  // Chrome's helper processes can still be writing to the profile for a moment after the
+  // browser exits, and a single pass then fails with ENOTEMPTY (seen on macOS runners).
+  if (profile) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 for (const theme of ["light", "dark"]) for (const dir of ["ltr", "rtl"]) {
@@ -722,6 +724,27 @@ test("text fields keep typing in the middle and the caret there, and the compose
   await until(`${root}.dataset.fcState === 'running'`);
   assert.equal(await evaluate(`${input}.value`), "", "a second send clears the field too");
   assert.ok(await evaluate("document.querySelector('#composer').textContent.includes('Sent: Summarise all of the thread / Then this')"));
+});
+
+test("a textarea that hydration leaves empty shows its owner's text once mounted", async () => {
+  // A server renders a field's text as a `value` attribute, which a textarea ignores,
+  // and hydration writes nothing. Dropping each textarea's first write of `value` leaves
+  // the composer as a hydrated one starts: empty, while its owner holds a draft.
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+    const written = new WeakSet();
+    Object.defineProperty(HTMLTextAreaElement.prototype, "value", { ...own, set(text) {
+      if (written.has(this)) own.set.call(this, text); else written.add(this);
+    } });
+  })()` });
+  try {
+    await load("fixtures=false&theme=light", 1200);
+    const root = "document.querySelector('#composer .fc-composer')";
+    assert.deepEqual(await evaluate(`[${root}.querySelector('textarea').value, ${root}.dataset.fcState]`),
+      ["Summarise the thread", "ready"], "the composer shows the draft it is ready to send");
+  } finally {
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  }
 });
 
 test("native keyboard activation, unavailable guards, toggle tags, and dismiss callbacks work", async () => {

@@ -14,8 +14,13 @@
 //! So a field never writes what the host reported. It writes `value` only to change
 //! what the host shows: when its owner sets text the host did not report, such as
 //! clearing a composer after sending, and when its element is new.
+//!
+//! A server renders that first text as a `value` attribute, which a browser shows in
+//! an `input` but ignores on a `textarea`, and hydration writes nothing. So a field a
+//! browser hydrates fills itself with its owner's text when it is mounted, if it still
+//! shows nothing then.
 
-use crate::core::attrs::Spread;
+use crate::core::{attrs::Spread, platform};
 use dioxus::dioxus_core::{current_scope_id, generation, schedule_update};
 use dioxus::prelude::*;
 use std::sync::Arc;
@@ -94,24 +99,34 @@ impl HostText {
         let echoed = self
             .mode
             .is_some_and(|mode| *mode.read() == FieldText::Echoed);
+        let new = !self.continues();
         // A host that shows only what it is given gets the text on every render, as
         // Dioxus gives a `value:` attribute.
-        crate::spread![Attribute::new(
-            "value",
-            self.attribute(text, echoed),
-            None,
-            echoed
-        )]
+        let value = Attribute::new("value", self.attribute(text, echoed, new), None, echoed);
+        // Only the render that creates the element can be hydrated, and an empty field
+        // needs no filling. Every other render, and every host that does not hydrate,
+        // leaves the listener out: Dioxus sends a mounted event for each `onmounted` an
+        // element has, so the element's own listeners would run twice.
+        if platform::HYDRATES && new && !text.is_empty() {
+            return crate::spread![value, fill_when_mounted(text)];
+        }
+        crate::spread![value]
     }
 
-    fn attribute(mut self, text: &str, echoed: bool) -> Option<String> {
-        let render = (current_scope_id(), generation());
-        let mut record = self.record.write();
-        let continued = record
+    /// Whether this render follows the one that last gave the element its `value`, so
+    /// renders the same element. Otherwise the element is new.
+    fn continues(self) -> bool {
+        let (scope, render) = (current_scope_id(), generation());
+        self.record
+            .read()
             .shown
-            .is_some_and(|(scope, at)| scope == render.0 && render.1.saturating_sub(at) <= 1);
-        record.shown = Some(render);
-        if echoed || !continued {
+            .is_some_and(|(shown, at)| shown == scope && render.saturating_sub(at) <= 1)
+    }
+
+    fn attribute(mut self, text: &str, echoed: bool, new: bool) -> Option<String> {
+        let mut record = self.record.write();
+        record.shown = Some((current_scope_id(), generation()));
+        if echoed || new {
             text.clone_into(&mut record.host);
             record.attribute = Some(text.to_owned());
         } else if record.host != text {
@@ -158,6 +173,15 @@ impl HostText {
             (self.rerender.read())();
         }
     }
+}
+
+/// Fills a hydrated field with `text` when it is mounted, if it shows nothing then. See
+/// [`platform::fill_empty_text_area`].
+fn fill_when_mounted(text: &str) -> Attribute {
+    let text = text.to_owned();
+    dioxus::html::events::onmounted(move |event: MountedEvent| {
+        platform::fill_empty_text_area(&event.data(), &text);
+    })
 }
 
 /// A [`HostText`] for one native text field. Call it in the component that renders the

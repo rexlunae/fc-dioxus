@@ -489,6 +489,17 @@ like the grid's cell editor, is a component of its own, so each element has its 
 What remains is inherent to an asynchronous host: an owner's write, such as the clear
 after sending, lands on whatever was typed in the frame before it arrives.
 
+A page a server rendered starts from what the server wrote. That is the owner's text as a
+`value` attribute, which a browser shows in an `input` but ignores on a `textarea`, and
+hydration writes nothing, so a hydrated `textarea` would show nothing while its owner holds
+a draft, and a composer would send text nobody saw. So in a browser, the render that
+creates a field with text also gives it an `onmounted` listener that fills the field
+through `core::platform` if it still shows nothing. A field typed into before the page
+hydrated keeps what was typed. No other render, and no other host, gets the listener:
+Dioxus sends a mounted event for each `onmounted` an element has, so it would run the
+element's own listeners twice. The browser suite drops each textarea's first write of
+`value`, as hydration does, and checks the composer shows its draft.
+
 `FieldText::Echoed`, set on `FutureCss`, is for a host that paints a field from its
 `value` attribute alone, such as a terminal renderer: every render gives it the text, as
 `value:` would. Such a host applies a render before it handles the next key, so the

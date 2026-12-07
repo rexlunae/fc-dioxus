@@ -374,6 +374,33 @@ pub fn location_query() -> Option<String> {
     }
 }
 
+/// Whether this host can hydrate a page a server rendered. Only a browser does.
+pub(crate) const HYDRATES: bool = cfg!(all(feature = "web", target_arch = "wasm32"));
+
+/// Show `text` in a hydrated `textarea` that shows nothing.
+///
+/// A server renders a field's text as a `value` attribute, which a browser shows in an
+/// `input` but ignores on a `textarea`, and hydration writes nothing. Any other element,
+/// a `textarea` that already shows text (typed before the page hydrated, or written by
+/// the render that created it), and every element on a host that does not hydrate, are
+/// left as they are.
+#[cfg_attr(
+    not(all(feature = "web", target_arch = "wasm32")),
+    allow(unused_variables)
+)]
+pub(crate) fn fill_empty_text_area(element: &MountedData, text: &str) {
+    #[cfg(all(feature = "web", target_arch = "wasm32"))]
+    {
+        use web_sys::wasm_bindgen::JsCast;
+        let area = element
+            .downcast::<web_sys::Element>()
+            .and_then(|element| element.dyn_ref::<web_sys::HtmlTextAreaElement>());
+        if let Some(area) = area.filter(|area| area.value().is_empty()) {
+            area.set_value(text);
+        }
+    }
+}
+
 /// Something upstream's editor binding reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]

@@ -20,7 +20,7 @@ fc-a11y = { path = "crates/fc-a11y", version = "0.1.4", default-features = false
 fc-tokens = { path = "crates/fc-tokens", version = "0.1.4" }
 html5ever = "0.35"
 markup5ever_rcdom = "0.35"
-web-sys = { version = "0.3", features = ["Window", "Location"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "Element", "HtmlTextAreaElement"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
