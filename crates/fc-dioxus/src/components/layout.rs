@@ -446,8 +446,9 @@ pub fn ScrollX(
 pub fn Truncate(
     /// The text; give [`Clipped::lines`] with one line to declare that it may be cut.
     text: Clipped,
-    /// The element to render.
-    #[props(default = HtmlTag::Span)]
+    /// The element to render. A block by default: the ellipsis needs a box with
+    /// a width, which an inline element in normal flow does not have.
+    #[props(default)]
     tag: HtmlTag,
     /// Additional consumer classes.
     #[props(default)]

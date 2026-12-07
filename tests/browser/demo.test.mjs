@@ -131,6 +131,23 @@ for (const theme of ["light", "dark"]) for (const dir of ["ltr", "rtl"]) {
   });
 }
 
+test("the readable-text check fails faded groups and colours between gradient stops", async () => {
+  pageContext = "readable-text cases";
+  await send("Page.navigate", { url: "about:blank" });
+  await until("location.href === 'about:blank'");
+  await evaluate(`document.body.innerHTML = \`
+    <p id="plain" style="color:#000;background:#fff">plain</p>
+    <div style="opacity:.3;background:#fff"><p id="faded" style="color:#000;background:#fff">faded</p></div>
+    <div style="background:linear-gradient(#000,#fff)"><p id="between" style="color:#757575">between</p></div>
+    <div style="background:linear-gradient(#000,#222)"><p id="dark" style="color:#fff">dark</p></div>
+  \`; true`);
+  await evaluate(readableText);
+  const result = await evaluate("fcReadableText(document.body)");
+  assert.equal(result.checked, 4);
+  const failed = result.failures.map(failure => failure.path).sort();
+  assert.deepEqual(failed, ["p#between", "p#faded"]);
+});
+
 test("theme controls, direction, source disclosure, focus visibility and copy feedback work", async () => {
   await load("fixtures=false&theme=light&dir=ltr", 1200);
   assert.equal(await evaluate("document.getElementById('design').value"), "helix", "the initial control reflects the applied preset");

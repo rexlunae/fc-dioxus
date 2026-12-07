@@ -1,8 +1,8 @@
 // Readable-text audit, run inside a real browser page.
 //
 // Every visible text node is measured against what is actually painted behind it:
-// the text colour (with opacity) composited over the stack of ancestor backgrounds,
-// including every colour stop of a gradient background. axe-core reports such text as
+// the text colour composited over the stack of ancestor backgrounds, including every
+// colour along a gradient, with each ancestor's opacity fading its whole group. axe-core reports such text as
 // "incomplete" rather than as a violation, which is how text on a coloured or
 // gradient box went unnoticed (agent-206#187). Here an unmeasurable background is a
 // failure, so a page passes only when every piece of text is known to be readable.
@@ -35,6 +35,36 @@
   const ratio = (a, b) => {
     const [x, y] = [luminance(a), luminance(b)];
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  // `top` at `amount` over an opaque `bottom`: a faded group over what is beneath it.
+  const mix = (bottom, top, amount) => ({
+    r: bottom.r + (top.r - bottom.r) * amount,
+    g: bottom.g + (top.g - bottom.g) * amount,
+    b: bottom.b + (top.b - bottom.b) * amount,
+    a: 1,
+  });
+  // A gradient's colours between its stops too: the text can sit anywhere along it,
+  // and a colour between two stops can match the text where neither stop does.
+  // Sampled in sRGB; the steps are fine enough that the worst case is found to
+  // within rounding whatever space the gradient interpolates in.
+  const STEPS = 32;
+  const spread = (colors) => {
+    if (colors.length < 2) return colors;
+    const out = [];
+    for (let i = 0; i + 1 < colors.length; i += 1) {
+      const [from, to] = [colors[i], colors[i + 1]];
+      for (let step = 0; step < STEPS; step += 1) {
+        const t = step / STEPS;
+        out.push({
+          r: from.r + (to.r - from.r) * t,
+          g: from.g + (to.g - from.g) * t,
+          b: from.b + (to.b - from.b) * t,
+          a: from.a + (to.a - from.a) * t,
+        });
+      }
+    }
+    out.push(colors[colors.length - 1]);
+    return out;
   };
   const hex = ({ r, g, b, a }) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a.toFixed(2)})`;
   // Colour stops of every gradient layer; null for a url() image, which cannot be read.
@@ -84,39 +114,51 @@
       const clipped = style.webkitBackgroundClip === "text" || style.backgroundClip === "text";
       if (clipped) {
         const own = stops(style.backgroundImage);
-        if (own && own.length) ink = own;
+        if (own && own.length) ink = spread(own);
       }
-      // Group opacity fades text into what is beneath it.
-      let opacity = 1;
-      const layers = [];
+      // Every ancestor up to the root: a background only matters above the first
+      // opaque one, but opacity anywhere fades the whole group beneath it.
+      const chain = [];
       let unmeasurable = null;
       for (let el = element; el; el = el.parentElement) {
         const s = getComputedStyle(el);
-        opacity *= parseFloat(s.opacity);
-        if (el === element && clipped) continue;
-        const image = stops(s.backgroundImage);
+        const image = el === element && clipped ? [] : stops(s.backgroundImage);
         if (image === null) { unmeasurable = el; break; }
-        layers.push({ color: parse(s.backgroundColor), image });
-        if (parse(s.backgroundColor).a === 1 && image.length === 0) break;
+        const color = el === element && clipped ? { r: 0, g: 0, b: 0, a: 0 } : parse(s.backgroundColor);
+        chain.push({ color, image: spread(image), opacity: parseFloat(s.opacity) });
       }
       if (unmeasurable) {
         failures.push({ text: text.slice(0, 60), path: path(element), fixture: fixture(element), reason: `background image on ${path(unmeasurable)} cannot be measured` });
         continue;
       }
-      // Composite from the page up; a gradient contributes each of its stops in turn.
-      let backgrounds = [page];
-      for (const layer of layers.reverse()) {
-        backgrounds = backgrounds.map((bg) => over(layer.color, bg));
-        if (layer.image.length) backgrounds = backgrounds.flatMap((bg) => layer.image.map((stop) => over(stop, bg)));
+      // Paint from the root down. Each candidate is one choice of gradient colour per
+      // layer; an element with opacity below 1 remembers what was painted beneath it,
+      // so its whole group (backgrounds inside it and the text) is faded over that.
+      let candidates = [{ bg: page, groups: [] }];
+      for (const layer of chain.reverse()) {
+        candidates = candidates.map(({ bg, groups }) => ({
+          bg,
+          groups: layer.opacity < 1 ? [...groups, { base: bg, opacity: layer.opacity }] : groups,
+        }));
+        candidates = candidates.map((c) => ({ ...c, bg: over(layer.color, c.bg) }));
+        if (layer.image.length) {
+          candidates = candidates.flatMap((c) => layer.image.map((stop) => ({ ...c, bg: over(stop, c.bg) })));
+        }
+        // An opaque fill hides every choice beneath it, unless a fading group spans it.
+        if (layer.color.a === 1 && !layer.image.length && candidates.every((c) => !c.groups.length)) {
+          candidates = [candidates[0]];
+        }
       }
+      const fade = (color, groups) => groups.reduceRight((painted, { base, opacity }) => mix(base, painted, opacity), color);
       const size = parseFloat(style.fontSize);
       const large = size >= 24 || (size >= 18.66 && parseInt(style.fontWeight, 10) >= 700);
       const required = large ? 3 : 4.5;
-      let worst = Infinity, worstInk = ink[0], worstBg = backgrounds[0];
-      for (const bg of backgrounds) for (const color of ink) {
-        const painted = over({ ...color, a: color.a * opacity }, bg);
-        const r = ratio(painted, bg);
-        if (r < worst) { worst = r; worstInk = painted; worstBg = bg; }
+      let worst = Infinity, worstInk = ink[0], worstBg = candidates[0].bg;
+      for (const { bg, groups } of candidates) for (const color of ink) {
+        const painted = fade(over(color, bg), groups);
+        const behind = fade(bg, groups);
+        const r = ratio(painted, behind);
+        if (r < worst) { worst = r; worstInk = painted; worstBg = behind; }
       }
       checked += 1;
       // A hundredth of slack for rounding in colour conversion.

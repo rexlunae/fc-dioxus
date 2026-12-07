@@ -21,6 +21,8 @@ pub fn States() -> Element {
                 CardBody {
                     Text { overline: true, tone: TextTone::Muted, "On a feature card" }
                     Text { tone: TextTone::Muted, "Muted text follows the card's own colours." }
+                    Text { tone: TextTone::Accent, "Accent text follows them too." }
+                    Text { tone: TextTone::Danger, "So does danger text." }
                 }
             }
             for utility in [Utility::TextStart, Utility::TextCenter, Utility::TextEnd] {

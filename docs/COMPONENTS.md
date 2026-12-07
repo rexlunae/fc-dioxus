@@ -451,7 +451,7 @@ declare only the steps the CSS defines.
 | `Container` | `width: ContainerWidth` (`Default`, `Narrow`, `Wide`) |
 | `Sidebar` / `SidebarMain` | side columns as children, main column in `SidebarMain`; collapse is the CSS's intrinsic wrap |
 | `ScrollX` | required `label: AccessibleName`, because a scroll region must be focusable and named (2.1.1); `hide_scrollbar: bool` (`--hide`) |
-| `Truncate` | `text: Clipped`; declares `data-fc-truncated` and keeps the full value as the title |
+| `Truncate` | `text: Clipped`, `tag` (default `Div`: the ellipsis needs a block box); declares `data-fc-truncated` and keeps the full value as the title |
 | `Clamp` | `text: String`, `lines: ClampLines` (`Two`, `Three`); declares `data-fc-truncated` |
 
 `GridAuto` renders `.fc-grid-auto`; `.fc-grid` belongs to the data grid, `DataGrid`. The
