@@ -17,16 +17,29 @@
 // `{ checked, failures: [{ text, path, ratio, required, color, background, reason }] }`.
 // Shipped as `fc_dioxus::testing::READABLE_TEXT_SCRIPT` so applications run the same
 // check on their own pages.
+//
+// The walk is synchronous, so nothing on the page changes while it runs. It reads each
+// element's styles, boxes and backgrounds once however many text nodes sit inside it,
+// parses each colour string once, and paints the points under one set of boxes once,
+// since they are painted alike. It measures exactly what reading everything again for
+// every text node and point would; only the repeated work goes, which on gradient
+// designs was most of a full page's cost.
 (() => {
   const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  // Colours parsed during the current call, by CSS string; nothing changes them.
+  let parsed = new Map();
   // Any CSS colour (oklch, color-mix, system colours) to sRGB bytes and alpha.
   const parse = (value) => {
+    let color = parsed.get(value);
+    if (color) return color;
     canvas.clearRect(0, 0, 1, 1);
     canvas.fillStyle = "#000";
     canvas.fillStyle = value;
     canvas.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
-    return { r, g, b, a: a / 255 };
+    color = { r, g, b, a: a / 255 };
+    parsed.set(value, color);
+    return color;
   };
   const over = (top, bottom) => {
     const a = top.a + bottom.a * (1 - top.a);
@@ -34,10 +47,11 @@
     const mix = (t, b) => (t * top.a + b * bottom.a * (1 - top.a)) / a;
     return { r: mix(top.r, bottom.r), g: mix(top.g, bottom.g), b: mix(top.b, bottom.b), a };
   };
-  const luminance = ({ r, g, b }) => {
-    const [R, G, B] = [r, g, b].map((n) => n / 255).map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+  const linear = (n) => {
+    const v = n / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   };
+  const luminance = ({ r, g, b }) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
   const ratio = (a, b) => {
     const [x, y] = [luminance(a), luminance(b)];
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
@@ -80,6 +94,8 @@
   // budget the background is reported as unmeasurable rather than half-searched.
   // Each sample lists one colour per layer, top first; null when unmeasurable.
   const STEPS = 64, WITHIN = 16, BUDGET = 20000;
+  // Colours that agree to a hundredth in every channel count as one.
+  const key = (c) => `${c.r.toFixed(2)},${c.g.toFixed(2)},${c.b.toFixed(2)},${c.a.toFixed(2)}`;
   const at = (list) => {
     const points = new Set(list.map((stop) => stop.pos));
     for (let k = 0; k <= STEPS; k += 1) points.add(k / STEPS);
@@ -93,9 +109,16 @@
     if (!gradients.length) return [[]];
     if (gradients.every((g) => g.geometry === gradients[0].geometry)) {
       const points = new Set(gradients.flatMap((g) => at(g.list)));
-      return [...points].flatMap((p) => [false, true].map((after) => gradients.map((g) => colorAt(g.list, p, after))));
+      // Most samples repeat exactly (both sides of a point that is no edge, a band of
+      // one colour), and a repeat can only paint a backdrop already painted.
+      const distinct = new Map();
+      for (const p of points) for (const after of [false, true]) {
+        const sample = gradients.map((g) => colorAt(g.list, p, after));
+        const exact = sample.map(({ r, g, b, a }) => `${r},${g},${b},${a}`).join(";");
+        if (!distinct.has(exact)) distinct.set(exact, sample);
+      }
+      return [...distinct.values()];
     }
-    const key = (c) => [c.r, c.g, c.b, c.a].map((n) => n.toFixed(2)).join();
     const own = gradients.map((g) => {
       const seen = new Map();
       for (const p of at(g.list)) for (const after of [false, true]) {
@@ -187,6 +210,47 @@
   const fixture = (element) => element.closest("[data-fixture],[data-showcase]")?.getAttribute("data-fixture") ?? null;
 
   window.fcReadableText = (root = document.body) => {
+    parsed = new Map();
+    // What each element paints behind the text inside it, read once.
+    const layers = new Map();
+    const layerOf = (el) => {
+      let layer = layers.get(el);
+      if (layer) return layer;
+      const s = getComputedStyle(el);
+      const image = stops(s.backgroundImage, s);
+      const painted = image && image.length ? samples(image) : null;
+      layer = {
+        element: el,
+        color: parse(s.backgroundColor),
+        // Gradient samples, each one colour per layer.
+        painted,
+        // An image that cannot be read, or gradients too many to search.
+        unreadable: image === null || (image.length > 0 && painted === null),
+        // <html> and <body> backgrounds fill the canvas, whatever their boxes.
+        box: el === document.documentElement || el === document.body ? null : paintedBox(el, s),
+        opacity: parseFloat(s.opacity),
+      };
+      layers.set(el, layer);
+      return layer;
+    };
+    // How each element clips what is inside it, read once.
+    const clips = new Map();
+    const clipOf = (el) => {
+      let clip = clips.get(el);
+      if (clip) return clip;
+      const s = getComputedStyle(el);
+      clip = { x: s.overflowX !== "visible", y: s.overflowY !== "visible", topLayer: el.matches(":popover-open, :modal") };
+      if (clip.x || clip.y) {
+        const box = el.getBoundingClientRect();
+        const px = (v) => parseFloat(v) || 0;
+        clip.left = box.left + px(s.borderLeftWidth);
+        clip.right = box.right - px(s.borderRightWidth);
+        clip.top = box.top + px(s.borderTopWidth);
+        clip.bottom = box.bottom - px(s.borderBottomWidth);
+      }
+      clips.set(el, clip);
+      return clip;
+    };
     const scheme = getComputedStyle(document.documentElement).colorScheme;
     // The UA canvas when nothing paints a background.
     const page = parse(/dark/.test(scheme) && !/light/.test(scheme) ? "#121212" : "#ffffff");
@@ -221,20 +285,16 @@
       // of everything around it.
       let rects = [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
       for (let el = element; el; el = el.parentElement) {
-        const s = getComputedStyle(el);
-        if (s.overflowX !== "visible" || s.overflowY !== "visible") {
-          const box = el.getBoundingClientRect();
-          const px = (v) => parseFloat(v) || 0;
-          const clipX = s.overflowX !== "visible", clipY = s.overflowY !== "visible";
-          const [l, r, tp, b] = [box.left + px(s.borderLeftWidth), box.right - px(s.borderRightWidth), box.top + px(s.borderTopWidth), box.bottom - px(s.borderBottomWidth)];
+        const clip = clipOf(el);
+        if (clip.x || clip.y) {
           rects = rects.map((rect) => ({
-            left: clipX ? Math.max(rect.left, l) : rect.left,
-            right: clipX ? Math.min(rect.right, r) : rect.right,
-            top: clipY ? Math.max(rect.top, tp) : rect.top,
-            bottom: clipY ? Math.min(rect.bottom, b) : rect.bottom,
+            left: clip.x ? Math.max(rect.left, clip.left) : rect.left,
+            right: clip.x ? Math.min(rect.right, clip.right) : rect.right,
+            top: clip.y ? Math.max(rect.top, clip.top) : rect.top,
+            bottom: clip.y ? Math.min(rect.bottom, clip.bottom) : rect.bottom,
           }));
         }
-        if (el.matches(":popover-open, :modal")) break;
+        if (clip.topLayer) break;
       }
       rects = rects.filter((r) => r.right - r.left >= 1 && r.bottom - r.top >= 1);
       // Clipped out of sight entirely: nobody can read it, so there is nothing to measure.
@@ -243,21 +303,9 @@
       // opaque one under the text, but opacity anywhere fades the whole group beneath it.
       const chain = [];
       for (let el = element; el; el = el.parentElement) {
-        const s = getComputedStyle(el);
+        // Gradient text's own background is its ink, not its backdrop.
         const own = el === element && clipped;
-        const image = own ? [] : stops(s.backgroundImage, s);
-        const painted = image && image.length ? samples(image) : null;
-        chain.push({
-          element: el,
-          color: own ? { r: 0, g: 0, b: 0, a: 0 } : parse(s.backgroundColor),
-          // Gradient samples, each one colour per layer.
-          painted,
-          // An image that cannot be read, or gradients too many to search.
-          unreadable: image === null || (image.length > 0 && painted === null),
-          // <html> and <body> backgrounds fill the canvas, whatever their boxes.
-          box: el === document.documentElement || el === document.body ? null : paintedBox(el, s),
-          opacity: parseFloat(s.opacity),
-        });
+        chain.push(own ? { ...layerOf(el), color: { r: 0, g: 0, b: 0, a: 0 }, painted: null, unreadable: false } : layerOf(el));
       }
       chain.reverse();
       // Where to look: the ends of each piece of the text, and both sides of every
@@ -274,22 +322,33 @@
         }
         for (const x of xs) for (const y of ys) points.push([x, y]);
       }
+      // Points under the same boxes are painted alike: paint each such region once.
+      const regions = new Map();
+      for (const point of points) {
+        const under = chain.map((layer) => (!layer.box || contains(layer.box, point) ? 1 : 0)).join("");
+        if (!regions.has(under)) regions.set(under, point);
+      }
       // Paint from the root down, at each point. Each candidate is one possible
       // backdrop: a point, and a choice of gradient sample. An element with opacity
       // below 1 remembers what was painted beneath it, so its whole group
       // (backgrounds inside it and the text) is faded over that. An unreadable image
       // leaves the backdrop unknown until an opaque fill covers it, and a group faded
-      // over an unknown backdrop stays unknown.
-      const key = (col) => [col.r, col.g, col.b, col.a].map((n) => n.toFixed(2)).join();
-      let candidates = [];
-      for (const point of points) {
-        let here = [{ bg: page, groups: [], unknown: null }];
+      // over an unknown backdrop stays unknown. `faded` keys a candidate's groups.
+      const candidates = [];
+      for (const point of regions.values()) {
+        let here = [{ bg: page, groups: [], faded: "", unknown: null }];
         for (const layer of chain) {
-          here = here.map((c) => ({
-            ...c,
-            groups: layer.opacity < 1 ? [...c.groups, { base: c.bg, unknown: c.unknown, opacity: layer.opacity }] : c.groups,
-          }));
+          if (layer.opacity < 1) {
+            here = here.map((c) => ({
+              ...c,
+              groups: [...c.groups, { base: c.bg, unknown: c.unknown, opacity: layer.opacity }],
+              faded: `${c.faded}|${key(c.bg)}/${layer.opacity}/${c.unknown ? 1 : 0}`,
+            }));
+          }
           if (layer.box && !contains(layer.box, point)) continue;
+          // A box that paints nothing leaves every backdrop exactly as it was (the
+          // backdrop is opaque, so a transparent fill composites to the same colour).
+          if (layer.color.a === 0 && !layer.painted && !layer.unreadable) continue;
           here = here.flatMap((c) => {
             const next = { ...c, bg: over(layer.color, c.bg), unknown: layer.color.a === 1 ? null : c.unknown };
             if (layer.unreadable) return [{ ...next, unknown: layer.element }];
@@ -300,13 +359,13 @@
           // Identical backdrops need measuring once.
           const seen = new Set();
           here = here.filter((c) => {
-            const k = [key(c.bg), c.unknown ? 1 : 0, ...c.groups.map((g) => `${key(g.base)}/${g.opacity}/${g.unknown ? 1 : 0}`)].join("|");
+            const k = `${key(c.bg)}|${c.unknown ? 1 : 0}${c.faded}`;
             if (seen.has(k)) return false;
             seen.add(k);
             return true;
           });
         }
-        candidates.push(...here);
+        for (const c of here) candidates.push(c);
       }
       const unknown = candidates.map((c) => c.unknown ?? c.groups.find((g) => g.unknown)?.unknown).find(Boolean);
       if (unknown) {
