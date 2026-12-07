@@ -7,7 +7,7 @@ pub fn States() -> Element {
     rsx! {
         Stack {
             for role in TypeRole::ALL.iter().copied() {
-                Text { role: Some(role), "{role:?}" }
+                Text { type_role: Some(role), "{role:?}" }
             }
             Text { overline: true, tone: TextTone::Muted, "Permissions" }
             Text { tone: TextTone::Default, "Default text" }

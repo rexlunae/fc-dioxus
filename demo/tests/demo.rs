@@ -112,3 +112,13 @@ fn stock_preset_values_match_the_entire_upstream_vocabulary() {
         assert_eq!(DemoOptions::from_query(&query).design, *preset);
     }
 }
+
+#[test]
+fn text_keeps_role_for_the_aria_attribute() {
+    let html = dioxus_ssr::render_element(rsx! {
+        Text { type_role: Some(TypeRole::ALL[0]), role: "status", tone: TextTone::Muted, "Saved" }
+    });
+    assert!(html.contains(r#"role="status""#), "{html}");
+    assert!(html.contains(TypeRole::ALL[0].class()), "{html}");
+    assert!(html.contains("fc-u-text-muted"), "{html}");
+}

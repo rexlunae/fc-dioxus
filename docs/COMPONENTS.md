@@ -461,7 +461,7 @@ grid's columns, the bug upstream's AGENTS.md records.
 ### Typography (`type.css`) and text utilities
 
 ```rust
-#[component] fn Text(tag: HtmlTag /* default P */, role: Option<TypeRole>, tone: TextTone,
+#[component] fn Text(tag: HtmlTag /* default P */, type_role: Option<TypeRole>, tone: TextTone,
     overline: bool, mono: bool, tabular: bool, prewrap: bool, break_anywhere: bool,
     select_all: bool, utilities: Vec<Utility>, children: Element) -> Element;
 ```

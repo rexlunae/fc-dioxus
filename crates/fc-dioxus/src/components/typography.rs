@@ -111,9 +111,9 @@ pub fn Text(
     /// The element to render.
     #[props(default = HtmlTag::P)]
     tag: HtmlTag,
-    /// A named type role.
+    /// A named type role. Not `role`, which stays the ARIA attribute.
     #[props(default)]
-    role: Option<TypeRole>,
+    type_role: Option<TypeRole>,
     /// Text colour.
     #[props(default)]
     tone: TextTone,
@@ -161,7 +161,7 @@ pub fn Text(
         }
     }
     list.extend(utilities);
-    let classes = ClassList::new(role.map_or("", TypeRole::class))
+    let classes = ClassList::new(type_role.map_or("", TypeRole::class))
         .with(UtilityList(&list).to_string())
         .extend(class.as_deref());
     let attributes = component_attributes(attributes, classes, &[]);
