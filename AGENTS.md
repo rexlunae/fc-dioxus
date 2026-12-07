@@ -95,6 +95,24 @@ and raise it.
     `build:wasm` alone; the two panic handlers collide in any build that includes std.
 15. **Never put a secret, token, or free-form user value in an attribute.** `FcData` has no
     free-form field for this reason. Do not add one.
+16. **Every class upstream ships has a typed API here, in the release that pins it.**
+    That covers every component stylesheet and also `layout.css`, `type.css` and
+    `utilities.css`: layout primitives are components in `components::layout`, type roles
+    and text utilities are `Text` in `components::typography`, and the rest are
+    `Utility` variants in `components::utilities`. When an upstream bump brings a new
+    class, the same pull request adds its prop, variant or component, a fixture that
+    renders it, and its entry in `docs/COMPONENTS.md`. `demo/tests/coverage.rs` fails on
+    any upstream class the fixture page does not emit. Applications use these APIs and
+    never write an `fc-` class string, so this library is the only place a class name
+    is spelled.
+17. **All text is readable on every surface, in every scheme and preset.** The browser
+    suite runs `crates/fc-dioxus/src/readable-text.js` on the fixture page in light and
+    dark, LTR and RTL, and on every stock preset. It measures each visible text node
+    against what is painted behind it (ancestor backgrounds, gradient stops, opacity)
+    and fails below WCAG AA, including where axe-core gives up and reports
+    "incomplete". A new component's fixture renders every state on each surface it can
+    sit on (page, card, feature card, alert). The same script ships to applications as
+    `fc_dioxus::testing::READABLE_TEXT_SCRIPT`; never weaken it to make a page pass.
 
 ---
 
@@ -241,7 +259,9 @@ TypeScript at the pinned revision.
 ### An upstream bump
 
 Change the revision in `upstream.toml`, run `cargo xtask sync-upstream`, and fix what the
-parity, coverage, and demo tests report in the same pull request. New upstream components
+parity, coverage, and demo tests report in the same pull request. Every class the bump
+adds gets its typed API and fixture in that pull request (invariant 16); a bump that
+only copies CSS is not finished. New upstream components
 move from *Waiting on upstream* to their real entry as they are built.
 
 ---
@@ -253,6 +273,9 @@ move from *Waiting on upstream* to their real entry as they are built.
 - [ ] No `unsafe`, no panicking calls, clippy clean.
 - [ ] Every class and state the CSS defines for this component is reachable from props.
 - [ ] No class, colour, or style the CSS does not define.
+- [ ] Every class the pinned upstream ships, including layout, type and utilities, is
+      reachable from a typed API and rendered on the fixture page.
+- [ ] Readable-text check passes on the fixture page and every preset.
 - [ ] Required names are required in the type, not documented as required.
 - [ ] Markup parity, a11y, and coverage tests pass; keyboard scripts exist for interactive
       components.

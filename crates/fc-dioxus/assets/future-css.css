@@ -774,6 +774,16 @@
     border: var(--fc-border-width-control, var(--fc-border-width-thin)) solid transparent;
     border-radius: var(--fc-btn-radius, var(--fc-radius-lg));
 
+    /*
+     * A button with no variant still sets both colours. The reset makes a
+     * button inherit its text colour but leaves the UA's ButtonFace fill, so a
+     * bare .fc-btn on a card painted muted text on the system grey: 2.8:1 in
+     * dark mode. Every variant below replaces this pair.
+     */
+    background-color: var(--fc-color-bg-surface);
+    color: var(--fc-color-text-default);
+    border-color: var(--fc-color-border-interactive);
+
     font-family: inherit;
     font-size: var(--fc-font-size-sm);
     font-weight: var(--fc-font-weight-medium);
@@ -3259,9 +3269,11 @@
   /* ---- State ------------------------------------------------------------- */
 
   /* A dimmed input row rather than a color change: the output may be frozen or
-     erroring, and a user needs to know the session is over, not merely idle. */
+     erroring, and a user needs to know the session is over, not merely idle.
+     0.7 is the most the green prompt can fade and still hold 4.5:1 on the
+     terminal background (0.6 left it at 4.3:1). */
   .fc-terminal[data-fc-state="disconnected"] .fc-terminal__input-row {
-    opacity: 0.6;
+    opacity: 0.7;
   }
 
   @media (forced-colors: active) {
@@ -9788,6 +9800,9 @@
      */
     --fc-nav-current-meta: var(--fc-nav-selected-fg, var(--fc-color-text-subtle));
     --fc-nav-current-focus: var(--fc-nav-selected-fg, var(--fc-color-focus-ring));
+    /* A muted pill under selected text is unreadable once the selection is a
+       solid fill; a tint of the count's own colour works on any selected surface. */
+    --fc-nav-current-meta-bg: color-mix(in oklab, currentColor calc(var(--fc-opacity-hover-overlay) * 100%), transparent);
     border-inline-start-color: var(--fc-color-accent-border);
     font-weight: var(--fc-font-weight-medium);
   }
@@ -9838,7 +9853,7 @@
     flex-shrink: 0;
     min-inline-size: 1.25rem;
     padding-inline: var(--fc-space-1-5);
-    background-color: var(--fc-color-bg-muted);
+    background-color: var(--fc-nav-current-meta-bg, var(--fc-color-bg-muted));
     color: var(--fc-nav-meta-fg, var(--fc-nav-current-meta, var(--fc-color-text-muted)));
     border-radius: var(--fc-radius-full);
     font-size: var(--fc-font-size-xs);
@@ -12351,6 +12366,13 @@
     color: var(--fc-color-text-inverse);
     font-size: var(--fc-font-size-sm);
     font-weight: var(--fc-font-weight-medium);
+  }
+
+  /* A link keeps the page's link colour by default, which is unreadable on the
+     inverse scrim; it takes the caption's colour and keeps its underline. */
+  .fc-carousel__caption a {
+    color: inherit;
+    text-decoration-line: underline;
   }
 
   /* Hero: one large item at a time, with the next just visible. */

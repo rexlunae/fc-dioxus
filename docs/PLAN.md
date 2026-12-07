@@ -223,7 +223,10 @@ registry:
   0.1.4 repins future-css for the general utilities Agent 206 had been writing
   locally (`.fc-u-overline`, `.fc-u-break-anywhere`, `.fc-u-mono`,
   `.fc-u-select-all`, `.fc-cluster--inline`), and text utilities that follow a
-  surface's content context. The model crates are unchanged from
+  surface's content context. It adds the typed layout primitives (`Stack`, `Cluster`,
+  `GridAuto`, `Center`, `Container`, `Sidebar`, `ScrollX`, `Truncate`, `Clamp`), `Text`
+  with type roles and text utilities, the `Utility` enum, and the readable-text check
+  (`fc_dioxus::testing::READABLE_TEXT_SCRIPT`). The model crates are unchanged from
   their published 0.1.0.
 - docs.rs builds with every feature (configured in the library manifest).
 - The demo's web build published per release, linked from the docs and the README.

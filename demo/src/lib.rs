@@ -37,6 +37,17 @@ pub struct Example {
 pub const COMPONENTS: &[(&str, &str)] = &[
     ("FutureCss", "future-css"),
     ("Divider", "divider"),
+    ("Stack", "layout"),
+    ("Cluster", "layout"),
+    ("GridAuto", "layout"),
+    ("Center", "layout"),
+    ("Container", "layout"),
+    ("Sidebar", "layout"),
+    ("SidebarMain", "layout"),
+    ("ScrollX", "layout"),
+    ("Truncate", "layout"),
+    ("Clamp", "layout"),
+    ("Text", "typography"),
     ("Button", "button"),
     ("Icon", "icon"),
     ("IconButton", "icon"),
@@ -189,6 +200,18 @@ pub const DIVIDER_EXAMPLES: &[Example] = &[
 
 /// Styled component sections, rendered from the same files shown as Rust source.
 pub const COMPONENT_EXAMPLES: &[Example] = &[
+    Example {
+        id: "layout",
+        title: "Layout primitives",
+        render: || rsx! { examples::layout::States {} },
+        source: include_str!("examples/layout/states.rs"),
+    },
+    Example {
+        id: "typography",
+        title: "Text, type roles & utilities",
+        render: || rsx! { examples::typography::States {} },
+        source: include_str!("examples/typography/states.rs"),
+    },
     Example {
         id: "button",
         title: "Buttons & actions",

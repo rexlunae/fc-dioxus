@@ -39,6 +39,11 @@ pub use crate::{
     components::git::{FileState, GitEntry, GitSurface},
     components::grid::{DataGrid, GridCell, GridColumn, GridEdit},
     components::icon::{Icon, IconButton, IconSize},
+    components::layout::{
+        Center, Clamp, ClampLines, Cluster, ClusterAlign, ClusterGap, ClusterJustify, Container,
+        ContainerWidth, GridAuto, GridAutoGap, GridAutoMin, HtmlTag, ScrollX, Sidebar, SidebarMain,
+        Stack, StackGap, Truncate,
+    },
     components::list::{List, ListAction, ListItem},
     components::loading::{
         Loading, Progress, ProgressRing, ProgressValue, RingSize, Skeleton, SkeletonShape,
@@ -77,6 +82,8 @@ pub use crate::{
     },
     components::tool_call::{ToolCall, ToolProgress},
     components::toolbar::{Toolbar, ToolbarDivider, ToolbarItem, ToolbarLabel, ToolbarSurface},
+    components::typography::{Text, TextTone, TypeRole},
+    components::utilities::{utility_classes, Utility},
     components::webview::{Webview, WebviewState},
     core::{
         attrs::{FcData, InvalidTimestamp, Kind, Spread, Timestamp},

@@ -10,6 +10,14 @@ import { serve } from "../../tools/serve.mjs";
 const chromePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(path => path && existsSync(path));
 assert.ok(chromePath, "Chrome is required; no browser means failure, never a skipped suite. Set CHROME_PATH.");
 const axe = readFileSync(new URL("../../node_modules/axe-core/axe.min.js", import.meta.url), "utf8");
+// The same script applications get as fc_dioxus::testing::READABLE_TEXT_SCRIPT.
+const readableText = readFileSync(new URL("../../crates/fc-dioxus/src/readable-text.js", import.meta.url), "utf8");
+async function assertReadable(context) {
+  await evaluate(readableText);
+  const result = await evaluate("fcReadableText(document.body)");
+  assert.ok(result.checked > 100, `${context}: only ${result.checked} text nodes measured`);
+  assert.deepEqual(result.failures, [], `${context}: text below its WCAG AA contrast minimum`);
+}
 // Every WCAG rule still runs. The harness consumes violations only; avoid
 // generating unused per-node selectors for passing/incomplete results.
 let server, chrome, profile, ws;
@@ -117,6 +125,8 @@ for (const theme of ["light", "dark"]) for (const dir of ["ltr", "rtl"]) {
     assert.ok(layout.dividers.every(d => d.width > 0 && d.height > 0 && d.border > 0), JSON.stringify(layout.dividers));
   const audit = await evaluate("axe.run(document, { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }).then(r => r.violations.map(v => ({id:v.id, impact:v.impact, nodes:v.nodes.map(n => [n.target, n.any.map(a => a.message)])})))", AXE_TIMEOUT);
     assert.deepEqual(audit, [], "axe must report zero WCAG A/AA violations");
+    // Every component, every state: each piece of text against what is painted behind it.
+    await assertReadable(`fixtures ${theme}/${dir}`);
     assert.deepEqual(exceptions, [], "no uncaught browser errors");
   });
 }
@@ -203,6 +213,7 @@ test("every upstream preset changes rendered styling in light and dark and passe
       appearances.add(JSON.stringify(appearance.appearance));
       const violations = await evaluate("axe.run(document,{resultTypes:['violations'],runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>[n.target,n.any.map(a=>a.message)])})))", AXE_TIMEOUT);
       assert.deepEqual(violations, [], `${preset}/${scheme} accessibility`);
+      await assertReadable(`${preset}/${scheme}`);
     }
     assert.equal(appearances.size, presets.length, "each stock design must have a distinct computed appearance");
   }
