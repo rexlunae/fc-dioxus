@@ -162,6 +162,17 @@ and raise it.
 - **Hooks run unconditionally and in order.** No hook inside an `if`, a loop, or an early
   return. `use_id` in particular must be called the same number of times on server and
   client, or hydration ids disagree.
+- **Never give a text field `value:`.** Dioxus writes a volatile `value` on every
+  render of its component, and on desktop a render lands a frame after the keys that
+  caused it, so the field is sent older text over newer typing: characters vanish or
+  reorder and the caret jumps to the end. Each native text field (an `input` other than
+  a checkbox or radio button, or a `textarea`) takes `use_host_text()`,
+  `oninput: host.report(...)` (`onchange:` for a field that commits on blur), and
+  `..host.value(&text)`, which writes only when the owner changes the text. A field
+  that moves between places is a component of its own. `tools/architecture.mjs` fails
+  on a text field with `value:`, and `tests/typing.rs` types into every text field at
+  desktop timing with `testing::LateHost`: a new text field gets a case there. See
+  [DESIGN.md, Text fields](docs/DESIGN.md#text-fields-hosttext).
 - **Never touch the DOM during render.** Focus, scroll, `showModal`, and popovers happen in
   event handlers or `onmounted`, through `MountedData` or `DomBridge`.
 - **`document::eval` never interpolates data into script text.** Send data through the

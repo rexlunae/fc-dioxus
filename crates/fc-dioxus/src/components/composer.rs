@@ -97,6 +97,7 @@ pub fn Composer(
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> Element {
     let state = use_controllable(value, || default_value, oninput);
+    let host = use_host_text();
     let mut dragging = use_signal(|| false);
     let text = state.get();
     let empty = text.trim().is_empty() && attachments.is_empty();
@@ -161,8 +162,7 @@ pub fn Composer(
             textarea { class: BEM.element("input"), rows: "2", aria_label: label.to_string(), placeholder,
                 // Read-only, not disabled: a disabled field leaves the tab order.
                 readonly: running,
-                value: "{text}",
-                oninput: move |event| state.set(event.value()),
+                oninput: host.report(move |typed| state.set(typed)),
                 onkeydown: move |event| {
                     // Enter during input-method composition picks a candidate; sending
                     // there would commit half a character.
@@ -172,6 +172,7 @@ pub fn Composer(
                     event.prevent_default();
                     submit_key();
                 },
+                ..host.value(&text),
             }
             if !attachments.is_empty() {
                 ul { class: BEM.element("attachments"),

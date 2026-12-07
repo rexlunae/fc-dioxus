@@ -4,6 +4,19 @@ import { join, relative } from "node:path";
 import { root, files, verifySnapshot } from "./sync-upstream.mjs";
 
 verifySnapshot();
+/** Each rsx element `pattern` opens, through its matching closing brace. */
+function* rsxElements(source, pattern) {
+  for (const match of source.matchAll(pattern)) {
+    let depth = 0;
+    let end = match.index + match[0].length - 1;
+    for (; end < source.length; end++) {
+      if (source[end] === "{") depth++;
+      else if (source[end] === "}" && --depth === 0) break;
+    }
+    yield source.slice(match.index, end + 1);
+  }
+}
+
 const sources = ["crates", "demo", "xtask"].flatMap(p => files(join(root, p))).filter(p => p.endsWith(".rs"));
 for (const path of sources) {
   const source = readFileSync(path, "utf8");
@@ -21,6 +34,16 @@ for (const path of sources) {
     // the way in. A raw Vec spread mis-diffs when its membership changes.
     assert.doesNotMatch(source, /\.\.\s*vec!|-> Vec<Attribute>|let mut \w+(?:: Vec<Attribute>)? = Vec::new\(\);\s*\n[^\n]*\.attribute\(/, `${name}: build spread attributes as Spread, not Vec`);
   }
+  if (!name.includes("/tests/")) {
+    // Dioxus writes a volatile `value:` on every render, a frame late on desktop, over
+    // whatever was typed since. Text fields spread `HostText::value` instead; a checkbox
+    // or radio button, whose value is what it submits, keeps `value:` beside `checked`.
+    for (const element of rsxElements(source, /\b(?:input|textarea)\s*\{/g)) {
+      if (/(?:\bvalue|"value")\s*:/.test(element) && !/\bchecked\b/.test(element)) {
+        assert.fail(`${name}: a text field takes its value from HostText (..host.value(&text)), never value:\n${element.split("\n")[0]}`);
+      }
+    }
+  }
 }
 for (const path of files(root).filter(p => !p.includes("/target/") && !p.includes("/node_modules/") && !p.includes("/.git/"))) {
   if (path.endsWith(".css")) assert.ok(path.startsWith(join(root, "crates/fc-dioxus/assets/")), `authored CSS is forbidden: ${path}`);
@@ -28,4 +51,4 @@ for (const path of files(root).filter(p => !p.includes("/target/") && !p.include
 for (const directory of ["crates/fc-dioxus", "crates/fc-a11y", "crates/fc-tokens", "demo", "xtask"]) {
   assert.match(readFileSync(join(root, directory, "Cargo.toml"), "utf8"), /\[lints\]\s*workspace = true/, `${directory}: inherit workspace lints`);
 }
-console.log("Architecture: no local CSS, no bypassed component contracts, all crates inherit safety lints.");
+console.log("Architecture: no local CSS, no bypassed component contracts, no text field given value:, all crates inherit safety lints.");

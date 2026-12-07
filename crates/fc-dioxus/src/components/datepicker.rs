@@ -312,6 +312,10 @@ pub fn TimePicker(
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> Element {
     let state = use_controllable(value, || default_value, onchange);
+    // Each field keeps what is typed into it until it commits: a render while it is
+    // being edited, for whatever reason, writes nothing over it.
+    let hour_text = use_host_text();
+    let minute_text = use_host_text();
     let time = state.get();
     let period_name = use_id();
     let attributes = component_attributes(
@@ -352,11 +356,11 @@ pub fn TimePicker(
         fieldset { ..attributes,
             legend { class: FIELD_LABEL.block(), {legend} }
             input { class: unit_class.clone(), inputmode: "numeric", aria_label: "Hour", maxlength: "2",
-                value: "{shown_hour:02}", onchange: move |event| set_hour(event.value()) }
+                onchange: hour_text.report(set_hour), ..hour_text.value(&format!("{shown_hour:02}")) }
             span { class: TIME.element("separator"), aria_hidden: "true", ":" }
             input { class: unit_class, inputmode: "numeric", aria_label: "Minute", maxlength: "2",
-                value: "{time.minute:02}",
-                onchange: move |event| if let Ok(minute) = event.value().parse::<u8>() { state.set(Time { minute: minute.min(59), ..state.get() }); } }
+                onchange: minute_text.report(move |text| if let Ok(minute) = text.parse::<u8>() { state.set(Time { minute: minute.min(59), ..state.get() }); }),
+                ..minute_text.value(&format!("{:02}", time.minute)) }
             if twelve_hour {
                 Segmented { legend: crate::name!("Period"),
                     segments: Segments::Single { name: period_name, value: Some(if pm { "pm" } else { "am" }.to_owned()),

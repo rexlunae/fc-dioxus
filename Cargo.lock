@@ -2824,6 +2824,7 @@ version = "0.1.4"
 dependencies = [
  "blitz-dom",
  "dioxus",
+ "dioxus-html",
  "dioxus-native-dom",
  "dioxus-ssr",
  "fc-a11y",

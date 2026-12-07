@@ -5,7 +5,7 @@
     "version": "0.0.0"
   },
   "files": {
-    "crates/fc-dioxus/Cargo.toml": "a1821202fb2d688f969a9199986a9bcb2293dd899fb2204d64b1be35ae4f0c23",
+    "crates/fc-dioxus/Cargo.toml": "b8be4f21aa11c581e672ed8e5ca6d848d9f044d368447fea554d6874719a23f1",
     "crates/fc-dioxus/assets/base.css": "c774828a3d99d8048fb45af0931b6b0082d70d913d2964ad2f88da3dd66ed9a6",
     "crates/fc-dioxus/assets/components/agent-status.css": "02a82668d945c67c3e0b0c17a1f00a95cf51b269e2550e3f31ce46b26efb7238",
     "crates/fc-dioxus/assets/components/alert.css": "86ba085af5a38c69e5c715c68bd4ef90f223bdee12aa7c63721628172ed8d9b6",

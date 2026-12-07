@@ -39,6 +39,7 @@ pub fn Search(
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> Element {
     let state = use_controllable(value, || default_value, oninput);
+    let host = use_host_text();
     let attributes = component_attributes(
         attributes,
         ClassList::new(BEM.block()).extend(class.as_deref()),
@@ -59,8 +60,9 @@ pub fn Search(
         div { class: BEM.element("bar"),
             span { class: BEM.element("icon"), aria_hidden: "true", "⚲" }
             input { class: input_class, r#type: "search", aria_label: label.to_string(), placeholder,
-                aria_invalid: invalid.then_some("true"), value: state.get(),
-                oninput: move |event| state.set(event.value()), ..input_state }
+                aria_invalid: invalid.then_some("true"),
+                oninput: host.report(move |typed| state.set(typed)),
+                ..host.value(&state.get()), ..input_state }
             if let Some(trailing) = trailing { span { class: BEM.element("trailing"), {trailing} } }
         }
         {view}

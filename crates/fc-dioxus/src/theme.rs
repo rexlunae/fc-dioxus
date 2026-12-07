@@ -3,6 +3,7 @@
 use crate::core::{
     assets,
     attrs::{theme_attributes, theme_pairs},
+    field_text::FieldText,
     id::IdAllocator,
     platform::{Capabilities, DomBridge},
 };
@@ -410,6 +411,10 @@ pub struct FutureCssProps {
     /// hosts without an asset resource provider.
     #[props(default)]
     pub stylesheets: Stylesheets,
+    /// How the host shows typed text: echoed only for a host that paints a field from
+    /// its `value` attribute, such as the terminal renderer.
+    #[props(default)]
+    pub field_text: FieldText,
     /// The application's component tree.
     pub children: Element,
 }
@@ -436,6 +441,11 @@ pub fn FutureCss(props: FutureCssProps) -> Element {
         policy.set(props.stylesheets);
     }
     use_context_provider(|| ReadSignal::from(policy));
+    let mut field_text = use_signal(|| props.field_text);
+    if *field_text.peek() != props.field_text {
+        field_text.set(props.field_text);
+    }
+    use_context_provider(|| ReadSignal::from(field_text));
     let capabilities = use_signal(Capabilities::default);
     use_context_provider(|| capabilities);
     let mut capabilities = capabilities;

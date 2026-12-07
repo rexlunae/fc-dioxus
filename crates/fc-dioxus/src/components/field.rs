@@ -240,7 +240,9 @@ impl InputLook {
 }
 
 /// A single-line text input. Inside a [`Field`] it is labelled automatically; anywhere
-/// else, give it an `aria_label`.
+/// else, give it an `aria_label`. What is typed stays the host's: the field writes
+/// `value` only when its owner changes the text, never to echo a keystroke (see
+/// [`HostText`]), so typing faster than a render loses nothing.
 #[component]
 pub fn Input(
     #[props(default)] r#type: InputType,
@@ -256,6 +258,7 @@ pub fn Input(
     #[props(extends = GlobalAttributes, extends = input)] attributes: Vec<Attribute>,
 ) -> Element {
     let state = use_controllable(value, || default_value, oninput);
+    let host = use_host_text();
     let wiring = use_wiring(invalid);
     let grouped = try_consume_context::<std::rc::Rc<InGroup>>().is_some();
     // In a group the group draws the box, so the control drops the input styling.
@@ -278,11 +281,13 @@ pub fn Input(
         {stylesheets()}
         input { r#type: r#type.attribute(), id: wiring.id, aria_describedby: wiring.describedby,
             aria_invalid: wiring.invalid.then_some("true"), required: wiring.required, readonly,
-            value: state.get(), oninput: move |event| state.set(event.value()), ..attributes }
+            oninput: host.report(move |typed| state.set(typed)),
+            ..host.value(&state.get()), ..attributes }
     }
 }
 
-/// A multi-line text input; `autosize` grows it with its content where supported.
+/// A multi-line text input; `autosize` grows it with its content where supported. Like
+/// [`Input`], it writes `value` only when its owner changes the text.
 #[component]
 pub fn Textarea(
     #[props(default)] size: InputSize,
@@ -298,6 +303,7 @@ pub fn Textarea(
     #[props(extends = GlobalAttributes, extends = textarea)] attributes: Vec<Attribute>,
 ) -> Element {
     let state = use_controllable(value, || default_value, oninput);
+    let host = use_host_text();
     let wiring = use_wiring(invalid);
     let classes = ClassList::new(INPUT.block())
         .with_modifier(INPUT, variant)
@@ -321,7 +327,8 @@ pub fn Textarea(
         {stylesheets()}
         textarea { id: wiring.id, aria_describedby: wiring.describedby,
             aria_invalid: wiring.invalid.then_some("true"), required: wiring.required, readonly,
-            value: state.get(), oninput: move |event| state.set(event.value()), ..attributes }
+            oninput: host.report(move |typed| state.set(typed)),
+            ..host.value(&state.get()), ..attributes }
     }
 }
 

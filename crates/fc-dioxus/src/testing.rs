@@ -1,4 +1,8 @@
-//! SSR and static accessibility helpers for application tests.
+//! SSR, static accessibility and typing helpers for application tests.
+
+mod late_host;
+
+pub use late_host::{HostField, LateHost};
 
 use dioxus::prelude::*;
 

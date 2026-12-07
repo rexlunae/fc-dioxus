@@ -86,6 +86,7 @@ pub fn Webview(
         }
     });
     let mut draft = use_signal(|| first.clone().unwrap_or_else(|_| src.clone()));
+    let host = use_host_text();
     let mut seen = use_signal(|| src.clone());
     let mut tab_nodes = use_signal(Vec::<(usize, Rc<MountedData>)>::new);
     let frame_id = use_id();
@@ -251,8 +252,8 @@ pub fn Webview(
                         None => rsx! {},
                     }
                     input { class: BEM.element("address-input"), r#type: "text", aria_label: "Address",
-                        autocomplete: "off", spellcheck: "false", value: "{draft}",
-                        oninput: move |event| draft.set(event.value()) }
+                        autocomplete: "off", spellcheck: "false",
+                        oninput: host.report(move |typed| draft.set(typed)), ..host.value(&draft.read()) }
                 }
             }
             // An empty src would load the host page itself into the frame; nothing loaded

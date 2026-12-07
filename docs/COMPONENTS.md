@@ -695,6 +695,12 @@ pub struct FieldError { pub field: Id, pub message: String }
   `Textarea`, `Select`, `Slider`, and the check family read it and wire `id`, `aria-
   describedby`, and `aria-invalid`. Associating a label is therefore not something the
   author does, and so not something the author can forget.
+- Text fields never write back what was typed. `Input`, `Textarea`, `Search`,
+  `Composer`, the slider, the time picker, and the grid, webview, filter and terminal
+  inputs write `value` only when their owner changes the text, through `HostText`
+  (see [DESIGN.md](DESIGN.md#text-fields-hosttext)), so fast typing on desktop keeps
+  every character and the caret. An owner that refuses a keystroke gets its own text
+  put back.
 - `Autocomplete` is an enum of the HTML autofill tokens, because the CSS accessibility doc
   calls autofill an accessibility feature and a typo in a string silently disables it.
 - `ErrorSummary` renders links to each field id and moves focus to itself when its error
