@@ -30,8 +30,27 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 function git(args, cwd) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 }
+/** What keeps `cache` from being a clean checkout of the pin, or nothing. */
+function pinProblem(cache) {
+  try {
+    const quiet = { cwd: cache, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+    const head = execFileSync("git", ["rev-parse", "HEAD"], quiet).trim();
+    if (head !== pin.rev) return `HEAD is ${head}`;
+    return execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], quiet).trim();
+  } catch (error) {
+    return String(error.stderr || error.message).trim() || "not a git checkout";
+  }
+}
 export function checkout() {
   const cache = join(root, "target", "upstream", pin.rev);
+  // The cache is a build product under target/, and not always whole: CI's Rust cache
+  // has restored it changed, and an interrupted fetch leaves it unfinished. A cache
+  // that is not a clean checkout of the pin is fetched again rather than trusted.
+  const problem = existsSync(cache) && pinProblem(cache);
+  if (problem) {
+    console.log(`Fetching upstream again; the cached checkout is not clean at the pin:\n${problem.split("\n").slice(0, 10).join("\n")}`);
+    rmSync(cache, { recursive: true, force: true });
+  }
   if (!existsSync(join(cache, ".git"))) {
     mkdirSync(cache, { recursive: true });
     git(["init", "--quiet"], cache);
@@ -39,9 +58,8 @@ export function checkout() {
     git(["fetch", "--depth=1", "origin", pin.rev], cache);
     git(["checkout", "--detach", "FETCH_HEAD"], cache);
   }
-  if (git(["rev-parse", "HEAD"], cache) !== pin.rev || git(["status", "--porcelain", "--untracked-files=no"], cache)) {
-    throw new Error(`upstream cache is not clean at the pin: ${cache}`);
-  }
+  const fetched = pinProblem(cache);
+  if (fetched) throw new Error(`upstream checkout is not clean at the pin: ${cache}\n${fetched}`);
   return cache;
 }
 
