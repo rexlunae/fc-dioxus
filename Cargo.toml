@@ -13,6 +13,8 @@ authors = ["Erica Stith"]
 [workspace.dependencies]
 dioxus = { version = "=0.7.9", default-features = false, features = ["lib"] }
 dioxus-ssr = "=0.7.9"
+# The range dioxus 0.7.9 itself requires, so both resolve to one copy.
+dioxus-html = { version = "0.7.9", default-features = false }
 fc-dioxus = { path = "crates/fc-dioxus", version = "0.1.4" }
 fc-a11y = { path = "crates/fc-a11y", version = "0.1.4", default-features = false }
 fc-tokens = { path = "crates/fc-tokens", version = "0.1.4" }

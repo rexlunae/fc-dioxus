@@ -85,6 +85,7 @@ pub fn MultiSelect(
 ) -> Element {
     let state = use_controllable(values, || default_values, onchange);
     let mut query = use_signal(String::new);
+    let host = use_host_text();
     // The details element is controlled: the summary's activation toggles this signal
     // instead of the native state, so Escape can close it too. Toggle events are not
     // used, because the browser also fires one for a details that starts open.
@@ -186,8 +187,8 @@ pub fn MultiSelect(
                     label { class: FIELD.block(),
                         span { class: LABEL.block(), "{filter_label}" }
                         input { class: INPUT.block(), r#type: "search", placeholder: filter_placeholder,
-                            value: query(), oninput: move |event| query.set(event.value()),
-                            ..crate::spread![multiselect_part(MultiselectPart::Filter)] }
+                            oninput: host.report(move |typed| query.set(typed)),
+                            ..host.value(&query.read()), ..crate::spread![multiselect_part(MultiselectPart::Filter)] }
                     }
                 }
                 div { class: BEM.element("actions"),

@@ -221,6 +221,7 @@ src/
     state.rs          Lifecycle, MessageRole, Availability, Orientation, Tone, HeadingLevel
     text.rs           AccessibleName, Alt, Clipped<T> (truncation that is always declared)
     controlled.rs     use_controllable(): one controlled/uncontrolled pattern for all
+    field_text.rs     HostText: a text field's value is written only when its owner changes it
     platform.rs       DomBridge: showModal, popovers, focus, scroll; web-sys and eval impls
     assets.rs         stylesheet assets, one per CSS file
   behavior/
@@ -238,7 +239,8 @@ src/
   typography/         Text, Heading, Kbd, Bdi
   components/         one module per CSS component file, named after it
   theme.rs            FutureCss root, ThemeProvider, use_theme()
-  testing.rs          feature `testing`: render_to_html(), assert_accessible()
+  testing.rs          feature `testing`: render_to_html(), assert_accessible(),
+                      LateHost (typing at desktop timing)
 ```
 
 The rest of the repository:
@@ -453,6 +455,47 @@ impl<T> Controllable<T> {
 
 Naming is uniform across the library: `value` / `default_value` / `onchange` for values,
 `open` / `default_open` / `onopenchange` for disclosure-like state.
+
+### Text fields: `HostText`
+
+`use_controllable` says who owns a value; `HostText` says when a text field's value is
+written to the host. A native text field is the one control whose state the host
+changes before Rust hears of it, and writing that state back is what breaks typing.
+
+Dioxus marks `value` volatile on `input`, `textarea` and `select`: a `value:` attribute
+is written on every render of its component, changed or not. On desktop and mobile a
+render reaches the webview a frame after the events that caused it, so a field rendered
+as `value: "{text}"` is sent the text of an earlier keystroke over newer typing:
+characters vanish or land out of order (typing ", big" after "hello" in "hello world"
+gives "hello, worldbg"), and the caret jumps to the end. Any render does it, not only the
+keystroke's own: a component re-rendering for streamed output rewrites its field with
+the text it last rendered. A faster render narrows the window; nothing closes it.
+
+So no text field is given `value:`. Each native text field (an `input` that is not a
+checkbox or radio button, or a `textarea`) takes `use_host_text()`, handles its `input`
+event with `host.report(...)` (its `change` event, for a field that commits when it
+loses focus), and spreads `..host.value(&text)`. That attribute is not volatile, and it
+changes only when the owner's text differs from what the host last reported: when a
+composer clears after sending, a terminal recalls history, or the owner refuses a
+keystroke. A new element is given the owner's text. An empty text alternates between
+`value=""` and no `value`, so a second clear is still a change, and a return to the
+text last written goes through one render of the host's own text, which the diff would
+otherwise see as no change. A field that moves between places in a component's markup,
+like the grid's cell editor, is a component of its own, so each element has its own
+`HostText`.
+
+What remains is inherent to an asynchronous host: an owner's write, such as the clear
+after sending, lands on whatever was typed in the frame before it arrives.
+
+`FieldText::Echoed`, set on `FutureCss`, is for a host that paints a field from its
+`value` attribute alone, such as a terminal renderer: every render gives it the text, as
+`value:` would. Such a host applies a render before it handles the next key, so the
+write cannot land on newer typing.
+
+`fc_dioxus::testing::LateHost` (feature `testing`) drives an app at desktop timing
+without a desktop: each key changes the focused field and reaches Rust at once, and the
+render it causes is applied after the next key. `tests/typing.rs` shows it breaking a
+`value:` field, and every text field here surviving it.
 
 ### Ids: `use_id`
 
@@ -682,6 +725,7 @@ it backwards.
 | Browser | keyboard contracts, focus, top-layer behaviour, axe-core | headless Chrome against the demo's fixture page |
 | Renderers | every renderer builds the demo; tier 2 and 3 smoke tests | `cargo xtask demo --renderer <name>` |
 | Demo | every public component has a showcase entry and a fixture section | `cargo test` (below) |
+| Typing | every text field keeps fast typing and its caret at desktop timing, and writes `value` only when its owner changes the text | `cargo test --features testing`, `tests/typing.rs` with `testing::LateHost` |
 
 **Markup parity.** For each `data-fixture` section in upstream's `fixtures.html` there is a Rust
 example rendering the same states. The test renders it with `dioxus-ssr` and compares a

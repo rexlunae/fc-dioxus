@@ -269,6 +269,7 @@ pub fn Terminal(
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> Element {
     let mut draft = use_signal(String::new);
+    let host = use_host_text();
     let mut history = use_signal(Vec::<String>::new);
     let mut recall = use_signal(|| None::<usize>);
     let mut pinned = use_signal(|| true);
@@ -353,8 +354,8 @@ pub fn Terminal(
                 div { class: BEM.element("input-row"),
                     span { class: BEM.element("prompt"), aria_hidden: "true", "{prompt}" }
                     input { class: BEM.element("input"), r#type: "text", aria_label: "Terminal input",
-                        autocomplete: "off", spellcheck: "false", disabled: disconnected, value: "{draft}",
-                        oninput: move |event| { draft.set(event.value()); recall.set(None); },
+                        autocomplete: "off", spellcheck: "false", disabled: disconnected,
+                        oninput: host.report(move |typed| { draft.set(typed); recall.set(None); }),
                         onkeydown: move |event: KeyboardEvent| {
                             let key = event.key();
                             // Enter that confirms an IME candidate is composition, not a command.
@@ -390,6 +391,7 @@ pub fn Terminal(
                                 draft.set(next.and_then(|i| history.peek().get(i).cloned()).unwrap_or_default());
                             }
                         },
+                        ..host.value(&draft.read()),
                     }
                 }
             }

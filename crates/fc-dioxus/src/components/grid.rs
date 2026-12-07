@@ -312,33 +312,8 @@ pub fn DataGrid(
                                     ondoubleclick: move |_| begin(at),
                                     ..data,
                                     if editing {
-                                        input { class: BEM.element("input"), r#type: "text", aria_label: "{name}", value: "{draft}",
-                                            onmounted: move |event: MountedEvent| async move {
-                                                if claim() {
-                                                    let _ = event.data().set_focus(true).await;
-                                                }
-                                            },
-                                            oninput: move |event| draft.set(event.value()),
-                                            // The cell's handlers would move focus to the cell and blur
-                                            // (so commit) the editor under the pointer.
-                                            onclick: move |event: MouseEvent| event.stop_propagation(),
-                                            ondoubleclick: move |event: MouseEvent| event.stop_propagation(),
-                                            onblur: move |_| finish(true, false),
-                                            onkeydown: move |event: KeyboardEvent| {
-                                                // Arrows stay with the text: the grid's keys would
-                                                // trap the user in the editor or move under them.
-                                                event.stop_propagation();
-                                                if event.key() == Key::Enter {
-                                                    event.prevent_default();
-                                                    finish(true, true);
-                                                } else if event.key() == Key::Escape {
-                                                    // A half-typed value is discarded, as in
-                                                    // every spreadsheet.
-                                                    event.prevent_default();
-                                                    finish(false, true);
-                                                }
-                                            },
-                                        }
+                                        CellEditor { name, draft, claim,
+                                            onfinish: move |(commit, refocus)| finish(commit, refocus) }
                                     } else {
                                         "{cell.value}"
                                     }
@@ -348,6 +323,52 @@ pub fn DataGrid(
                     }
                 }
             }
+        }
+    }
+}
+
+/// The editor of the one cell being edited. A component of its own, so every editor
+/// that opens is a new element with its own [`HostText`], given the draft it opens
+/// with, and typing re-renders the editor rather than the whole grid.
+#[component]
+fn CellEditor(
+    name: String,
+    draft: Signal<String>,
+    /// Whether the editor takes focus when it opens.
+    claim: Signal<bool>,
+    /// Closes the editor: whether to commit the draft, and whether focus returns to
+    /// the cell.
+    onfinish: EventHandler<(bool, bool)>,
+) -> Element {
+    let host = use_host_text();
+    let mut draft = draft;
+    rsx! {
+        input { class: BEM.element("input"), r#type: "text", aria_label: "{name}",
+            onmounted: move |event: MountedEvent| async move {
+                if claim() {
+                    let _ = event.data().set_focus(true).await;
+                }
+            },
+            oninput: host.report(move |typed| draft.set(typed)),
+            // The cell's handlers would move focus to the cell and blur (so commit) the
+            // editor under the pointer.
+            onclick: move |event: MouseEvent| event.stop_propagation(),
+            ondoubleclick: move |event: MouseEvent| event.stop_propagation(),
+            onblur: move |_| onfinish.call((true, false)),
+            onkeydown: move |event: KeyboardEvent| {
+                // Arrows stay with the text: the grid's keys would trap the user in the
+                // editor or move under them.
+                event.stop_propagation();
+                if event.key() == Key::Enter {
+                    event.prevent_default();
+                    onfinish.call((true, true));
+                } else if event.key() == Key::Escape {
+                    // A half-typed value is discarded, as in every spreadsheet.
+                    event.prevent_default();
+                    onfinish.call((false, true));
+                }
+            },
+            ..host.value(&draft.read()),
         }
     }
 }

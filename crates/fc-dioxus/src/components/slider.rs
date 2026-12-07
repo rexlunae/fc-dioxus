@@ -54,6 +54,7 @@ pub fn Slider(
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> Element {
     let state = use_controllable(value, || default_value, oninput);
+    let host = use_host_text();
     let id = use_id();
     let current = state.get();
     let attributes = component_attributes(
@@ -70,9 +71,9 @@ pub fn Slider(
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_SLIDER_CSS } }
         div { ..attributes,
             input { class: BEM.element("input"), r#type: "range", id: "{id}", min: "{min}", max: "{max}", step: "{step}",
-                value: "{current}", aria_label: label.to_string(), aria_invalid: invalid.then_some("true"),
-                oninput: move |event| if let Ok(value) = event.value().parse::<f64>() { state.set(value); },
-                ..input,
+                aria_label: label.to_string(), aria_invalid: invalid.then_some("true"),
+                oninput: host.report(move |typed| if let Ok(value) = typed.parse::<f64>() { state.set(value); }),
+                ..host.value(&current.to_string()), ..input,
             }
             if show_value { output { class: BEM.element("value"), ..crate::spread![Attribute::new("for", id.to_string(), None, false)], "{current}" } }
             if !marks.is_empty() {

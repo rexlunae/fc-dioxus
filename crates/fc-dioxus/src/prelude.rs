@@ -91,6 +91,7 @@ pub use crate::{
         attrs::{FcData, InvalidTimestamp, Kind, Spread, Timestamp},
         class::{Bem, ClassList, Modifier},
         controlled::{use_controllable, Controllable},
+        field_text::{use_host_text, FieldText, HostText},
         icons::IconName,
         id::{use_id, Id},
         measure::Percent,
