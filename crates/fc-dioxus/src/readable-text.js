@@ -7,6 +7,12 @@
 // gradient box went unnoticed (agent-206#187). Here an unmeasurable background is a
 // failure, so a page passes only when every piece of text is known to be readable.
 //
+// The check errs one way only: it may fail readable text, never pass unreadable
+// text. In particular, a gradient counts in full wherever its box is under the
+// text; text is not mapped into the gradient's own coordinates, so a label at one
+// end of a gradient must also read against the other end. Designs should keep text
+// readable across the whole of any gradient it sits on.
+//
 // Defines `window.fcReadableText(root?)`, returning
 // `{ checked, failures: [{ text, path, ratio, required, color, background, reason }] }`.
 // Shipped as `fc_dioxus::testing::READABLE_TEXT_SCRIPT` so applications run the same

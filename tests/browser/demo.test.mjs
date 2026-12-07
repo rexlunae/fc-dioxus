@@ -156,7 +156,7 @@ test("the readable-text check fails faded groups, colours between gradient stops
     <div style="background-image:none, linear-gradient(#000, #111)"><p id="none-layer" style="color:#fff">none layer</p></div>
     <div style="background:linear-gradient(90deg, black 40%, black 20%, white, white 50%)"><p id="clamped" style="color:#757575">clamped</p></div>
     <div style="background-color:#000;background-image:linear-gradient(90deg, rgb(255 255 255 / .4) 50%, transparent 50%), linear-gradient(90deg, transparent 50%, rgb(255 255 255 / .4) 50%)"><p id="aligned" style="color:#fff">aligned</p></div>
-    <div style="inline-size:1000px;background:linear-gradient(90deg, black 49%, white 49.9%)"><p id="narrow" style="color:#757575">narrow</p></div>
+    <div style="inline-size:1000px;background:linear-gradient(90deg, black 49%, white 49.9%)"><p id="narrow" style="color:#757575;text-align:center">narrow</p></div>
     <div style="background-color:#000;background-image:linear-gradient(90deg, rgb(255 255 255 / .4) 50%, transparent 50%), linear-gradient(90deg, transparent 50%, rgb(255 255 255 / .4) 50%);background-size:400px 100%, 200px 100%;background-repeat:no-repeat"><p id="offset" style="color:#fff">offset</p></div>
     <div style="background:#000"><div style="background:#fff;inline-size:3em"><div style="background:#000;inline-size:3em"><span id="nested" style="display:inline-block;inline-size:3em;white-space:nowrap;color:#fff">nested fills overflowing</span></div></div></div>
     <div style="overflow:clip;block-size:0"><div id="pop" popover style="margin:0;inset:auto;top:0;left:0;color:#000;background:#fff"><p id="popped" style="margin:0">popped</p></div></div>
