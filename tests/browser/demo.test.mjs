@@ -14,7 +14,7 @@ const axe = readFileSync(new URL("../../node_modules/axe-core/axe.min.js", impor
 const readableText = readFileSync(new URL("../../crates/fc-dioxus/src/readable-text.js", import.meta.url), "utf8");
 async function assertReadable(context) {
   await evaluate(readableText);
-  const result = await evaluate("fcReadableText(document.body)");
+  const result = await evaluate("fcReadableText(document.body)", AUDIT_TIMEOUT);
   assert.ok(result.checked > 100, `${context}: only ${result.checked} text nodes measured`);
   assert.deepEqual(result.failures, [], `${context}: text below its WCAG AA contrast minimum`);
 }
@@ -24,8 +24,9 @@ let server, chrome, profile, ws;
 let nextId = 0;
 const pending = new Map();
 const exceptions = [];
-// Full-page axe audits can exceed the ordinary CDP budget on hosted runners.
-const AXE_TIMEOUT = 90000;
+// Full-page audits (axe-core, the readable-text check) can exceed the ordinary CDP
+// budget on hosted runners.
+const AUDIT_TIMEOUT = 90000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let activeTest = "browser startup", pageContext = "about:blank";
 beforeEach(context => { activeTest = context.name; });
@@ -125,7 +126,7 @@ for (const theme of ["light", "dark"]) for (const dir of ["ltr", "rtl"]) {
     assert.ok(layout.scroll <= layout.width + 1, JSON.stringify(layout));
     assert.equal(layout.dividers.length, 6);
     assert.ok(layout.dividers.every(d => d.width > 0 && d.height > 0 && d.border > 0), JSON.stringify(layout.dividers));
-  const audit = await evaluate("axe.run(document, { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }).then(r => r.violations.map(v => ({id:v.id, impact:v.impact, nodes:v.nodes.map(n => [n.target, n.any.map(a => a.message)])})))", AXE_TIMEOUT);
+  const audit = await evaluate("axe.run(document, { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }).then(r => r.violations.map(v => ({id:v.id, impact:v.impact, nodes:v.nodes.map(n => [n.target, n.any.map(a => a.message)])})))", AUDIT_TIMEOUT);
     assert.deepEqual(audit, [], "axe must report zero WCAG A/AA violations");
     // Every component, every state: each piece of text against what is painted behind it.
     await assertReadable(`fixtures ${theme}/${dir}`);
@@ -257,7 +258,7 @@ test("every upstream preset changes rendered styling in light and dark and passe
       assert.equal(appearance.scheme, scheme);
       assert.equal(appearance.overflow, false, `${preset}/${scheme} overflows`);
       appearances.add(JSON.stringify(appearance.appearance));
-      const violations = await evaluate("axe.run(document,{resultTypes:['violations'],runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>[n.target,n.any.map(a=>a.message)])})))", AXE_TIMEOUT);
+      const violations = await evaluate("axe.run(document,{resultTypes:['violations'],runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>[n.target,n.any.map(a=>a.message)])})))", AUDIT_TIMEOUT);
       assert.deepEqual(violations, [], `${preset}/${scheme} accessibility`);
       await assertReadable(`${preset}/${scheme}`);
     }
@@ -354,7 +355,7 @@ test("dialogs open modally and close on Escape, tooltips dismiss, toasts route a
   await evaluate("[...document.querySelectorAll('#dialog button')].find(b => b.textContent.startsWith('Delete chat')).click()");
   await until(`${open}?.matches(':modal')`);
   assert.ok(await evaluate(`${open}.contains(document.activeElement)`), "focus moves into the modal");
-  const violations = await evaluate("axe.run(document,{resultTypes:['violations'],runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>v.id))", AXE_TIMEOUT);
+  const violations = await evaluate("axe.run(document,{resultTypes:['violations'],runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}}).then(r=>r.violations.map(v=>v.id))", AUDIT_TIMEOUT);
   assert.deepEqual(violations, [], "an open modal passes axe");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
