@@ -716,6 +716,7 @@ fc_modifier! { pub enum SwitchSize for "fc-switch" { #[default] Md => None, Sm =
     onchange: Option<EventHandler<bool>>, #[props(default)] invalid: bool,
     #[props(default)] availability: Availability) -> Element;
 pub enum CheckState { #[default] Off, On, Mixed }   // Mixed sets indeterminate via onmounted
+impl From<bool> for CheckState                       // true => On, false => Off
 
 #[component] fn Radio(label: Element, value: String, #[props(default)] hint: Option<Element>,
     #[props(default)] availability: Availability) -> Element;   // inside CheckGroup

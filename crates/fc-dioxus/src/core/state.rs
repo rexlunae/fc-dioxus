@@ -30,6 +30,18 @@ pub enum Availability {
     },
 }
 impl Availability {
+    /// `Enabled` when `enabled`, otherwise `Disabled`: the common case of a
+    /// control that is only usable while a condition holds. A control whose
+    /// reason should stay discoverable uses `Unavailable` instead.
+    #[must_use]
+    pub const fn enabled_when(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        }
+    }
+
     /// Drop activation handlers for both forms of unavailability.
     #[must_use]
     pub fn guard<T: 'static>(&self, handler: Option<EventHandler<T>>) -> Option<EventHandler<T>> {
@@ -141,4 +153,15 @@ pub enum HeadingLevel {
     H5,
     /// Level 6 heading.
     H6,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enabled_when_maps_a_condition_to_enabled_or_disabled() {
+        assert_eq!(Availability::enabled_when(true), Availability::Enabled);
+        assert_eq!(Availability::enabled_when(false), Availability::Disabled);
+    }
 }
