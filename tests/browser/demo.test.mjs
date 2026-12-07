@@ -151,13 +151,21 @@ test("the readable-text check fails faded groups, colours between gradient stops
     <div style="background:linear-gradient(to right,#000 50%,#fff 50%)"><p id="hard" style="color:#757575">hard</p></div>
     <div style="background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p id="covered" style="color:#000;background:#fff">covered</p></div>
     <div style="background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p id="seen" style="color:#000;background:rgb(255 255 255 / .5)">seen</p></div>
+    <div style="background-color:#000;background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p style="margin:0"><span id="overflow" style="display:inline-block;inline-size:2em;white-space:nowrap;color:#000;background:#fff">overflowing text</span></p></div>
+    <div style="background-color:#000"><p style="margin:0"><span id="spill" style="display:inline-block;inline-size:2em;white-space:nowrap;color:#000;background:#fff">spilling text</span></p></div>
+    <div style="background-image:none, linear-gradient(#000, #111)"><p id="none-layer" style="color:#fff">none layer</p></div>
+    <div style="background:linear-gradient(90deg, black 40%, black 20%, white, white 50%)"><p id="clamped" style="color:#757575">clamped</p></div>
+    <div style="background-color:#000;background-image:linear-gradient(90deg, rgb(255 255 255 / .4) 50%, transparent 50%), linear-gradient(90deg, transparent 50%, rgb(255 255 255 / .4) 50%)"><p id="aligned" style="color:#fff">aligned</p></div>
   \`; true`);
   await evaluate(readableText);
   const result = await evaluate("fcReadableText(document.body)");
-  // Measured: plain, faded, between, dark, hard, covered. "seen" sits on an image.
-  assert.equal(result.checked, 6);
+  // Measured: all but "seen" and "overflow", which sit partly on an image.
+  assert.equal(result.checked, 10);
   const failed = result.failures.map(failure => [failure.path, failure.reason ? "unmeasurable" : "contrast"]).sort();
-  assert.deepEqual(failed, [["p#between", "contrast"], ["p#faded", "contrast"], ["p#seen", "unmeasurable"]]);
+  assert.deepEqual(failed, [
+    ["p#between", "contrast"], ["p#clamped", "contrast"], ["p#faded", "contrast"],
+    ["p#seen", "unmeasurable"], ["span#overflow", "unmeasurable"], ["span#spill", "contrast"],
+  ]);
 });
 
 test("theme controls, direction, source disclosure, focus visibility and copy feedback work", async () => {
