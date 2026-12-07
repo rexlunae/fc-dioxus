@@ -64,29 +64,42 @@
   };
   // The colours an element's gradient layers paint together. The text can sit
   // anywhere along them, and a colour between two stops can match the text where
-  // neither stop does, so each is sampled along its length (in sRGB; fine enough
-  // to find the worst case within rounding whatever space it interpolates in) and
-  // on both sides of every hard edge. Layers with the same geometry are sampled at
-  // the same points, as the browser paints them; layers with different geometry
-  // cannot be lined up without layout, so every combination is taken, which can
-  // only make the check stricter. Each sample lists one colour per layer, top first.
-  const STEPS = 64;
+  // neither stop does, so each is sampled along its length and within every
+  // transition (in sRGB; fine enough to find the worst case within rounding
+  // whatever space it interpolates in), and on both sides of every hard edge.
+  // Layers whose geometry, size, position, origin, repeat and attachment all match
+  // paint the same position at the same place, so they are sampled together, as
+  // the browser paints them. Others cannot be lined up without layout, so every
+  // combination is taken, which can only make the check stricter; past a work
+  // budget the background is reported as unmeasurable rather than half-searched.
+  // Each sample lists one colour per layer, top first; null when unmeasurable.
+  const STEPS = 64, WITHIN = 16, BUDGET = 20000;
+  const at = (list) => {
+    const points = new Set(list.map((stop) => stop.pos));
+    for (let k = 0; k <= STEPS; k += 1) points.add(k / STEPS);
+    list.forEach((a, i) => {
+      const b = list[i + 1];
+      if (b && b.pos > a.pos) for (let k = 1; k < WITHIN; k += 1) points.add(a.pos + ((b.pos - a.pos) * k) / WITHIN);
+    });
+    return [...points];
+  };
   const samples = (gradients) => {
     if (!gradients.length) return [[]];
-    const aligned = gradients.every((g) => g.geometry === gradients[0].geometry);
-    const at = (list) => {
-      const points = new Set(list.map((stop) => stop.pos));
-      for (let k = 0; k <= STEPS; k += 1) points.add(k / STEPS);
-      return [...points];
-    };
-    if (aligned) {
+    if (gradients.every((g) => g.geometry === gradients[0].geometry)) {
       const points = new Set(gradients.flatMap((g) => at(g.list)));
       return [...points].flatMap((p) => [false, true].map((after) => gradients.map((g) => colorAt(g.list, p, after))));
     }
-    return gradients.reduce((combos, g) => {
-      const own = at(g.list).flatMap((p) => [colorAt(g.list, p, false), colorAt(g.list, p, true)]);
-      return combos.flatMap((combo) => own.map((color) => [...combo, color]));
-    }, [[]]);
+    const key = (c) => [c.r, c.g, c.b, c.a].map((n) => n.toFixed(2)).join();
+    const own = gradients.map((g) => {
+      const seen = new Map();
+      for (const p of at(g.list)) for (const after of [false, true]) {
+        const color = colorAt(g.list, p, after);
+        seen.set(key(color), color);
+      }
+      return [...seen.values()];
+    });
+    if (own.reduce((n, colors) => n * colors.length, 1) > BUDGET) return null;
+    return own.reduce((combos, colors) => combos.flatMap((combo) => colors.map((color) => [...combo, color])), [[]]);
   };
   const hex = ({ r, g, b, a }) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a.toFixed(2)})`;
   // Each gradient layer of a background-image as its colour stops with resolved
@@ -103,15 +116,19 @@
     out.push(image.slice(start));
     return out;
   };
-  const stops = (image) => {
+  const stops = (image, s) => {
     if (!image || image === "none") return [];
     if (/url\(/.test(image)) return null;
-    return layersOf(image).map((layer) => layer.trim()).filter((layer) => layer !== "none").map((layer) => {
+    // A layer's placement, from the comma-separated per-layer properties (a shorter
+    // list repeats, as CSS does).
+    const placement = (i) => ["backgroundSize", "backgroundPosition", "backgroundRepeat", "backgroundOrigin", "backgroundAttachment"]
+      .map((name) => { const list = s ? layersOf(s[name] || "") : [""]; return list[i % list.length].trim(); }).join("|");
+    return layersOf(image).map((layer, index) => ({ layer: layer.trim(), index })).filter(({ layer }) => layer !== "none").map(({ layer, index }) => {
       const list = [];
       let geometry = null;
       for (const match of layer.matchAll(COLOR)) {
         // What precedes the first stop (function, direction, shape) is the geometry.
-        if (geometry === null) geometry = layer.slice(0, match.index).replace(/\s+/g, " ");
+        if (geometry === null) geometry = `${layer.slice(0, match.index).replace(/\s+/g, " ")}|${placement(index)}`;
         const color = parse(match[0]);
         // Up to two positions follow a stop; only percentages can be placed without layout.
         const after = layer.slice(match.index + match[0].length).match(/^\s*(-?[\d.]+%)?\s*(-?[\d.]+%)?/);
@@ -136,9 +153,8 @@
       return { geometry, list };
     }).filter((gradient) => gradient.list.length);
   };
-  // How much of the text an element's background paints under: all of it, none,
-  // or part, from its painted box (background-clip) against the text's boxes.
-  const coverage = (el, s, rects) => {
+  // The box an element's background paints, from background-clip.
+  const paintedBox = (el, s) => {
     const box = el.getBoundingClientRect();
     const px = (v) => parseFloat(v) || 0;
     const clip = s.backgroundClip;
@@ -149,12 +165,9 @@
     if (clip === "content-box") {
       top += px(s.paddingTop); right -= px(s.paddingRight); bottom -= px(s.paddingBottom); left += px(s.paddingLeft);
     }
-    // Half a pixel of slack for subpixel layout.
-    const inside = (r) => r.left >= left - 0.5 && r.right <= right + 0.5 && r.top >= top - 0.5 && r.bottom <= bottom + 0.5;
-    const meets = (r) => r.left < right && r.right > left && r.top < bottom && r.bottom > top;
-    if (rects.every(inside)) return "all";
-    return rects.some(meets) ? "part" : "none";
+    return { top, right, bottom, left };
   };
+  const contains = (box, [x, y]) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
   const path = (element) => {
     const parts = [];
     for (let node = element; node && node.nodeType === 1 && parts.length < 5; node = node.parentElement) {
@@ -197,78 +210,97 @@
         const own = stops(style.backgroundImage);
         if (own && own.length) ink = samples(own).flat();
       }
-      // Every ancestor up to the root: a background only matters above the first
-      // opaque one that covers the text, but opacity anywhere fades the whole group
-      // beneath it.
-      // Only the part of the text a clipping or scrolling ancestor lets show is painted.
+      // Only the part of the text a clipping or scrolling ancestor lets show is
+      // painted. A top-layer element (an open popover or modal) escapes the clips
+      // of everything around it.
       let rects = [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
       for (let el = element; el; el = el.parentElement) {
         const s = getComputedStyle(el);
-        if (s.overflowX === "visible" && s.overflowY === "visible") continue;
-        const box = el.getBoundingClientRect();
-        const px = (v) => parseFloat(v) || 0;
-        const clipX = s.overflowX !== "visible", clipY = s.overflowY !== "visible";
-        const [l, r, tp, b] = [box.left + px(s.borderLeftWidth), box.right - px(s.borderRightWidth), box.top + px(s.borderTopWidth), box.bottom - px(s.borderBottomWidth)];
-        rects = rects.map((rect) => ({
-          left: clipX ? Math.max(rect.left, l) : rect.left,
-          right: clipX ? Math.min(rect.right, r) : rect.right,
-          top: clipY ? Math.max(rect.top, tp) : rect.top,
-          bottom: clipY ? Math.min(rect.bottom, b) : rect.bottom,
-        }));
+        if (s.overflowX !== "visible" || s.overflowY !== "visible") {
+          const box = el.getBoundingClientRect();
+          const px = (v) => parseFloat(v) || 0;
+          const clipX = s.overflowX !== "visible", clipY = s.overflowY !== "visible";
+          const [l, r, tp, b] = [box.left + px(s.borderLeftWidth), box.right - px(s.borderRightWidth), box.top + px(s.borderTopWidth), box.bottom - px(s.borderBottomWidth)];
+          rects = rects.map((rect) => ({
+            left: clipX ? Math.max(rect.left, l) : rect.left,
+            right: clipX ? Math.min(rect.right, r) : rect.right,
+            top: clipY ? Math.max(rect.top, tp) : rect.top,
+            bottom: clipY ? Math.min(rect.bottom, b) : rect.bottom,
+          }));
+        }
+        if (el.matches(":popover-open, :modal")) break;
       }
       rects = rects.filter((r) => r.right - r.left >= 1 && r.bottom - r.top >= 1);
       // Clipped out of sight entirely: nobody can read it, so there is nothing to measure.
       if (!rects.length) continue;
+      // Every ancestor up to the root: a background only matters above the first
+      // opaque one under the text, but opacity anywhere fades the whole group beneath it.
       const chain = [];
       for (let el = element; el; el = el.parentElement) {
         const s = getComputedStyle(el);
         const own = el === element && clipped;
-        const image = own ? [] : stops(s.backgroundImage);
+        const image = own ? [] : stops(s.backgroundImage, s);
+        const painted = image && image.length ? samples(image) : null;
         chain.push({
           element: el,
           color: own ? { r: 0, g: 0, b: 0, a: 0 } : parse(s.backgroundColor),
-          // Gradient samples, each one colour per layer; null for an unreadable image.
-          painted: image === null ? null : image.length ? samples(image) : null,
-          unreadable: image === null,
+          // Gradient samples, each one colour per layer.
+          painted,
+          // An image that cannot be read, or gradients too many to search.
+          unreadable: image === null || (image.length > 0 && painted === null),
           // <html> and <body> backgrounds fill the canvas, whatever their boxes.
-          covers: el === document.documentElement || el === document.body ? "all" : coverage(el, s, rects),
+          box: el === document.documentElement || el === document.body ? null : paintedBox(el, s),
           opacity: parseFloat(s.opacity),
         });
       }
-      // Paint from the root down. Each candidate is one possible backdrop: a choice
-      // of gradient sample, and, where a box covers only part of the text, with or
-      // without that box. An element with opacity below 1 remembers what was painted
-      // beneath it, so its whole group (backgrounds inside it and the text) is faded
-      // over that. An unreadable image leaves the backdrop unknown until an opaque
-      // fill covers the text, and a group faded over an unknown backdrop stays unknown.
-      let candidates = [{ bg: page, groups: [], unknown: null }];
-      for (const layer of chain.reverse()) {
-        candidates = candidates.map((c) => ({
-          ...c,
-          groups: layer.opacity < 1 ? [...c.groups, { base: c.bg, unknown: c.unknown, opacity: layer.opacity }] : c.groups,
-        }));
-        if (layer.covers === "none") continue;
-        const paint = (c) => {
-          let next = { ...c, bg: over(layer.color, c.bg), unknown: layer.color.a === 1 ? null : c.unknown };
-          if (layer.unreadable) return [{ ...next, unknown: layer.element }];
-          if (!layer.painted) return [next];
-          // Layers are listed top first and painted bottom first.
-          return layer.painted.map((sample) => ({ ...next, bg: sample.reduceRight((bg, color) => over(color, bg), next.bg) }));
-        };
-        candidates = candidates.flatMap((c) => (layer.covers === "all" ? paint(c) : [c, ...paint(c)]));
-        // Identical backdrops need measuring once.
-        const seen = new Set();
-        const key = (col) => [col.r, col.g, col.b, col.a].map((n) => n.toFixed(2)).join();
-        candidates = candidates.filter((c) => {
-          const k = [key(c.bg), c.unknown ? 1 : 0, ...c.groups.map((g) => `${key(g.base)}/${g.opacity}/${g.unknown ? 1 : 0}`)].join("|");
-          if (seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        });
-        // A covering opaque fill hides every choice beneath it, unless a fading group spans it.
-        if (layer.covers === "all" && layer.color.a === 1 && !layer.painted && !layer.unreadable && candidates.every((c) => !c.groups.length)) {
-          candidates = [candidates[0]];
+      chain.reverse();
+      // Where to look: the ends of each piece of the text, and both sides of every
+      // edge of a box that starts or stops under it, so each region where a
+      // different set of boxes paints is looked at once.
+      const points = [];
+      for (const r of rects) {
+        const xs = new Set([r.left + 0.5, r.right - 0.5]);
+        const ys = new Set([(r.top + r.bottom) / 2]);
+        for (const { box } of chain) {
+          if (!box) continue;
+          for (const x of [box.left - 0.5, box.left + 0.5, box.right - 0.5, box.right + 0.5]) if (x > r.left && x < r.right) xs.add(x);
+          for (const y of [box.top - 0.5, box.top + 0.5, box.bottom - 0.5, box.bottom + 0.5]) if (y > r.top && y < r.bottom) ys.add(y);
         }
+        for (const x of xs) for (const y of ys) points.push([x, y]);
+      }
+      // Paint from the root down, at each point. Each candidate is one possible
+      // backdrop: a point, and a choice of gradient sample. An element with opacity
+      // below 1 remembers what was painted beneath it, so its whole group
+      // (backgrounds inside it and the text) is faded over that. An unreadable image
+      // leaves the backdrop unknown until an opaque fill covers it, and a group faded
+      // over an unknown backdrop stays unknown.
+      const key = (col) => [col.r, col.g, col.b, col.a].map((n) => n.toFixed(2)).join();
+      let candidates = [];
+      for (const point of points) {
+        let here = [{ bg: page, groups: [], unknown: null }];
+        for (const layer of chain) {
+          here = here.map((c) => ({
+            ...c,
+            groups: layer.opacity < 1 ? [...c.groups, { base: c.bg, unknown: c.unknown, opacity: layer.opacity }] : c.groups,
+          }));
+          if (layer.box && !contains(layer.box, point)) continue;
+          here = here.flatMap((c) => {
+            const next = { ...c, bg: over(layer.color, c.bg), unknown: layer.color.a === 1 ? null : c.unknown };
+            if (layer.unreadable) return [{ ...next, unknown: layer.element }];
+            if (!layer.painted) return [next];
+            // Layers are listed top first and painted bottom first.
+            return layer.painted.map((sample) => ({ ...next, bg: sample.reduceRight((bg, color) => over(color, bg), next.bg) }));
+          });
+          // Identical backdrops need measuring once.
+          const seen = new Set();
+          here = here.filter((c) => {
+            const k = [key(c.bg), c.unknown ? 1 : 0, ...c.groups.map((g) => `${key(g.base)}/${g.opacity}/${g.unknown ? 1 : 0}`)].join("|");
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+        }
+        candidates.push(...here);
       }
       const unknown = candidates.map((c) => c.unknown ?? c.groups.find((g) => g.unknown)?.unknown).find(Boolean);
       if (unknown) {

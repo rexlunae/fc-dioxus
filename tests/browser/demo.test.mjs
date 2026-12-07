@@ -156,15 +156,22 @@ test("the readable-text check fails faded groups, colours between gradient stops
     <div style="background-image:none, linear-gradient(#000, #111)"><p id="none-layer" style="color:#fff">none layer</p></div>
     <div style="background:linear-gradient(90deg, black 40%, black 20%, white, white 50%)"><p id="clamped" style="color:#757575">clamped</p></div>
     <div style="background-color:#000;background-image:linear-gradient(90deg, rgb(255 255 255 / .4) 50%, transparent 50%), linear-gradient(90deg, transparent 50%, rgb(255 255 255 / .4) 50%)"><p id="aligned" style="color:#fff">aligned</p></div>
-  \`; true`);
+    <div style="inline-size:1000px;background:linear-gradient(90deg, black 49%, white 49.9%)"><p id="narrow" style="color:#757575">narrow</p></div>
+    <div style="background-color:#000;background-image:linear-gradient(90deg, rgb(255 255 255 / .4) 50%, transparent 50%), linear-gradient(90deg, transparent 50%, rgb(255 255 255 / .4) 50%);background-size:400px 100%, 200px 100%;background-repeat:no-repeat"><p id="offset" style="color:#fff">offset</p></div>
+    <div style="background:#000"><div style="background:#fff;inline-size:3em"><div style="background:#000;inline-size:3em"><span id="nested" style="display:inline-block;inline-size:3em;white-space:nowrap;color:#fff">nested fills overflowing</span></div></div></div>
+    <div style="overflow:clip;block-size:0"><div id="pop" popover style="margin:0;inset:auto;top:0;left:0;color:#000;background:#fff"><p id="popped" style="margin:0">popped</p></div></div>
+    <div style="background-image:linear-gradient(10deg, #000, #fff), linear-gradient(50deg, rgb(255 0 0 / .5), rgb(0 0 255 / .5)), linear-gradient(100deg, rgb(0 255 0 / .5), rgb(255 0 255 / .5)), linear-gradient(170deg, rgb(0 0 0 / .5), rgb(255 255 0 / .5))"><p id="tangled" style="color:#757575">tangled</p></div>
+  \`; document.getElementById("pop").showPopover(); true`);
   await evaluate(readableText);
   const result = await evaluate("fcReadableText(document.body)");
-  // Measured: all but "seen" and "overflow", which sit partly on an image.
-  assert.equal(result.checked, 10);
+  // Measured: all but "seen" and "overflow", which sit partly on an image, and
+  // "tangled", whose layers would take more combinations than the work budget.
+  assert.equal(result.checked, 14);
   const failed = result.failures.map(failure => [failure.path, failure.reason ? "unmeasurable" : "contrast"]).sort();
   assert.deepEqual(failed, [
     ["p#between", "contrast"], ["p#clamped", "contrast"], ["p#faded", "contrast"],
-    ["p#seen", "unmeasurable"], ["span#overflow", "unmeasurable"], ["span#spill", "contrast"],
+    ["p#narrow", "contrast"], ["p#offset", "contrast"], ["p#seen", "unmeasurable"],
+    ["p#tangled", "unmeasurable"], ["span#overflow", "unmeasurable"], ["span#spill", "contrast"],
   ]);
 });
 
