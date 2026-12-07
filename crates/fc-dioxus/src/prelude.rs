@@ -10,7 +10,9 @@ pub use crate::{
     components::avatar::{Avatar, AvatarGroup, AvatarSize},
     components::badge::{Badge, BadgeTone, Kbd, Tag, TagRemove},
     components::breadcrumb::{Breadcrumb, Crumb},
-    components::button::{Button, ButtonProps, ButtonSize, ButtonType, ButtonVariant, LinkButton},
+    components::button::{
+        Button, ButtonLook, ButtonProps, ButtonSize, ButtonType, ButtonVariant, LinkButton,
+    },
     components::button_group::{ButtonGroup, ControlGroup, ControlLabel, ControlLayout, GroupName},
     components::card::*,
     components::carousel::{Carousel, CarouselLayout, Slide},
@@ -33,8 +35,8 @@ pub use crate::{
     components::empty_state::EmptyState,
     components::fab::{Fab, FabMenu, FabMenuItem, FabSize, FabTone},
     components::field::{
-        Choice, ErrorSummary, Field, FieldError, Input, InputAddon, InputGroup, InputSize,
-        InputType, InputVariant, NativeSelect, Necessity, Textarea,
+        Choice, ErrorSummary, Field, FieldError, Input, InputAddon, InputGroup, InputLook,
+        InputSize, InputType, InputVariant, NativeSelect, Necessity, Textarea,
     },
     components::git::{FileState, GitEntry, GitSurface},
     components::grid::{DataGrid, GridCell, GridColumn, GridEdit},

@@ -66,6 +66,38 @@ impl ButtonType {
         }
     }
 }
+/// The look of a [`Button`] for an element that cannot be a `button`, such as
+/// the `label` that opens a native file picker. Prefer [`Button`] whenever the
+/// element can be one: this gives the classes only, not its states or naming.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ButtonLook {
+    /// Visual style.
+    pub variant: ButtonVariant,
+    /// Target size.
+    pub size: ButtonSize,
+    /// Square, icon-only layout. The element still needs an accessible name.
+    pub icon_only: bool,
+}
+
+impl ButtonLook {
+    /// The class attribute, the same as [`Button`] renders for these props.
+    #[must_use]
+    pub fn class(self) -> String {
+        ClassList::new(BEM.block())
+            .with_modifier(BEM, self.variant)
+            .with_modifier(BEM, self.size)
+            .with_modifier(
+                BEM,
+                if self.icon_only {
+                    ButtonShape::Icon
+                } else {
+                    ButtonShape::Text
+                },
+            )
+            .to_string()
+    }
+}
+
 /// Props for a native button with protected activation state.
 #[derive(Props, Clone, PartialEq)]
 pub struct ButtonProps {
