@@ -28,7 +28,14 @@ pub fn States() -> Element {
             // A link styled as a button keeps its own colours in a caption.
             Carousel { label: name!("Announcements"), layout: CarouselLayout::Hero,
                 Slide { index: 1, total: 1,
-                    caption: rsx! { "Release notes " LinkButton { href: "#carousel", variant: ButtonVariant::Secondary, size: ButtonSize::Sm, "Read more" } } }
+                    caption: rsx! { "Release notes " LinkButton { href: "#carousel", variant: ButtonVariant::Secondary, size: ButtonSize::Sm, "Read more" } },
+                    // In-flow content sizes the slide; the caption overlays its foot.
+                    Stack { utilities: vec![Utility::P6, Utility::Mb4],
+                        Text { type_role: Some(TypeRole::Title), "Version 0.1.4" }
+                        Text { tone: TextTone::Muted, "Typed layout, type and utility wrappers." }
+                        Text { tone: TextTone::Muted, "A readable-text check on every fixture." }
+                    }
+                }
             }
             Carousel { label: name!("Recent files"), layout: CarouselLayout::Free,
                 for index in 1..=6_u32 {

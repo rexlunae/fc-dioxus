@@ -10,7 +10,7 @@ use crate::core::class::Bem;
 use std::fmt;
 
 macro_rules! utilities {
-    ($($(#[$doc:meta])* $variant:ident => $class:literal),* $(,)?) => {
+    ($($(#[$doc:meta])* $variant:ident => $bem:expr),* $(,)?) => {
         /// One utility class from upstream's utilities.css.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         #[non_exhaustive]
@@ -23,7 +23,7 @@ macro_rules! utilities {
             /// The upstream class.
             #[must_use]
             pub const fn class(self) -> &'static str {
-                match self { $(Self::$variant => Bem::new($class).block()),* }
+                match self { $(Self::$variant => $bem.block()),* }
             }
         }
     };
@@ -31,65 +31,65 @@ macro_rules! utilities {
 
 utilities! {
     /// Body text colour, following the surface's content context.
-    TextDefault => "fc-u-text-default",
+    TextDefault => Bem::new("fc-u-text-default"),
     /// Secondary text colour, following the surface's content context.
-    TextMuted => "fc-u-text-muted",
+    TextMuted => Bem::new("fc-u-text-muted"),
     /// Accent text colour.
-    TextAccent => "fc-u-text-accent",
+    TextAccent => Bem::new("fc-u-text-accent"),
     /// Danger text colour.
-    TextDanger => "fc-u-text-danger",
+    TextDanger => Bem::new("fc-u-text-danger"),
     /// Align text to the start edge.
-    TextStart => "fc-u-text-start",
+    TextStart => Bem::new("fc-u-text-start"),
     /// Centre text.
-    TextCenter => "fc-u-text-center",
+    TextCenter => Bem::new("fc-u-text-center"),
     /// Align text to the end edge.
-    TextEnd => "fc-u-text-end",
+    TextEnd => Bem::new("fc-u-text-end"),
     /// A small, tracked, upper-case kicker. Write the text in sentence case.
-    Overline => "fc-u-overline",
+    Overline => Bem::new("fc-u-overline"),
     /// Monospace family outside a code block.
-    Mono => "fc-u-mono",
+    Mono => Bem::new("fc-u-mono"),
     /// Tabular figures for numbers that are compared.
-    Tabular => "fc-u-tabular",
+    Tabular => Bem::new("fc-u-tabular"),
     /// Preserve white space and line breaks.
-    Prewrap => "fc-u-prewrap",
+    Prewrap => Bem::new("fc-u-prewrap"),
     /// Let ids, hashes, paths and URLs wrap anywhere instead of widening the column.
-    BreakAnywhere => "fc-u-break-anywhere",
+    BreakAnywhere => Bem::new("fc-u-break-anywhere"),
     /// Select the whole value on one click, for something copied exactly.
-    SelectAll => "fc-u-select-all",
+    SelectAll => Bem::new("fc-u-select-all"),
     /// Isolate a value of unknown direction; prefer `<bdi>` where possible.
-    Bidi => "fc-u-bidi",
+    Bidi => Bem::new("fc-u-bidi"),
     /// Canvas background.
-    BgCanvas => "fc-u-bg-canvas",
+    BgCanvas => Bem::new("fc-u-bg-canvas"),
     /// Surface background.
-    BgSurface => "fc-u-bg-surface",
+    BgSurface => Bem::new("fc-u-bg-surface"),
     /// Subtle background.
-    BgSubtle => "fc-u-bg-subtle",
+    BgSubtle => Bem::new("fc-u-bg-subtle"),
     /// Raised shadow.
-    ShadowRaised => "fc-u-shadow-raised",
+    ShadowRaised => Bem::new("fc-u-shadow-raised"),
     /// Escape a container's inline padding to the viewport edges.
-    FullBleed => "fc-u-full-bleed",
+    FullBleed => Bem::new("fc-u-full-bleed"),
     /// Smooth scrolling, which upstream turns off under reduced motion.
-    ScrollSmooth => "fc-u-scroll-smooth",
+    ScrollSmooth => Bem::new("fc-u-scroll-smooth"),
     /// Remove from rendering and the accessibility tree.
-    Hidden => "fc-u-hidden",
+    Hidden => Bem::new("fc-u-hidden"),
     /// No margin.
-    M0 => "fc-u-m-0",
+    M0 => Bem::new("fc-u-m-0"),
     /// Block-start margin of `--fc-space-4`.
-    Mt4 => "fc-u-mt-4",
+    Mt4 => Bem::new("fc-u-mt-4"),
     /// Block-end margin of `--fc-space-4`.
-    Mb4 => "fc-u-mb-4",
+    Mb4 => Bem::new("fc-u-mb-4"),
     /// No padding.
-    P0 => "fc-u-p-0",
+    P0 => Bem::new("fc-u-p-0"),
     /// Padding of `--fc-space-2`.
-    P2 => "fc-u-p-2",
+    P2 => Bem::new("fc-u-p-2"),
     /// Padding of `--fc-space-4`.
-    P4 => "fc-u-p-4",
+    P4 => Bem::new("fc-u-p-4"),
     /// Padding of `--fc-space-6`.
-    P6 => "fc-u-p-6",
+    P6 => Bem::new("fc-u-p-6"),
     /// Inline padding of `--fc-space-4`.
-    Px4 => "fc-u-px-4",
+    Px4 => Bem::new("fc-u-px-4"),
     /// Block padding of `--fc-space-2`.
-    Py2 => "fc-u-py-2",
+    Py2 => Bem::new("fc-u-py-2"),
 }
 
 /// A list of utilities, displayed as their space-separated classes.
@@ -114,7 +114,7 @@ impl fmt::Display for UtilityList<'_> {
 /// use fc_dioxus::prelude::*;
 /// assert_eq!(
 ///     utility_classes(&[Utility::Mono, Utility::BreakAnywhere]),
-///     "fc-u-mono fc-u-break-anywhere"
+///     format!("{} {}", Utility::Mono.class(), Utility::BreakAnywhere.class())
 /// );
 /// ```
 #[must_use]

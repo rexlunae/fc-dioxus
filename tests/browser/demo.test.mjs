@@ -127,11 +127,19 @@ for (const theme of ["light", "dark"]) for (const dir of ["ltr", "rtl"]) {
     assert.deepEqual(audit, [], "axe must report zero WCAG A/AA violations");
     // Every component, every state: each piece of text against what is painted behind it.
     await assertReadable(`fixtures ${theme}/${dir}`);
+    // Text the check measures must be on screen, not clipped by its container.
+    const captionLinks = await evaluate(`[...document.querySelectorAll('.fc-carousel__caption a.fc-btn')].map(link => {
+      link.scrollIntoView({ block: 'center', inline: 'nearest' });
+      const box = link.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return box.height > 0 && link.contains(hit);
+    })`);
+    assert.ok(captionLinks.length > 0 && captionLinks.every(Boolean), `caption button links visible: ${JSON.stringify(captionLinks)}`);
     assert.deepEqual(exceptions, [], "no uncaught browser errors");
   });
 }
 
-test("the readable-text check fails faded groups and colours between gradient stops", async () => {
+test("the readable-text check fails faded groups, colours between gradient stops and unreadable images it can see", async () => {
   pageContext = "readable-text cases";
   await send("Page.navigate", { url: "about:blank" });
   await until("location.href === 'about:blank'");
@@ -140,12 +148,16 @@ test("the readable-text check fails faded groups and colours between gradient st
     <div style="opacity:.3;background:#fff"><p id="faded" style="color:#000;background:#fff">faded</p></div>
     <div style="background:linear-gradient(#000,#fff)"><p id="between" style="color:#757575">between</p></div>
     <div style="background:linear-gradient(#000,#222)"><p id="dark" style="color:#fff">dark</p></div>
+    <div style="background:linear-gradient(to right,#000 50%,#fff 50%)"><p id="hard" style="color:#757575">hard</p></div>
+    <div style="background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p id="covered" style="color:#000;background:#fff">covered</p></div>
+    <div style="background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><p id="seen" style="color:#000;background:rgb(255 255 255 / .5)">seen</p></div>
   \`; true`);
   await evaluate(readableText);
   const result = await evaluate("fcReadableText(document.body)");
-  assert.equal(result.checked, 4);
-  const failed = result.failures.map(failure => failure.path).sort();
-  assert.deepEqual(failed, ["p#between", "p#faded"]);
+  // Measured: plain, faded, between, dark, hard, covered. "seen" sits on an image.
+  assert.equal(result.checked, 6);
+  const failed = result.failures.map(failure => [failure.path, failure.reason ? "unmeasurable" : "contrast"]).sort();
+  assert.deepEqual(failed, [["p#between", "contrast"], ["p#faded", "contrast"], ["p#seen", "unmeasurable"]]);
 });
 
 test("theme controls, direction, source disclosure, focus visibility and copy feedback work", async () => {

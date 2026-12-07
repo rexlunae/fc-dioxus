@@ -46,14 +46,17 @@
   // A gradient's colours between its stops too: the text can sit anywhere along it,
   // and a colour between two stops can match the text where neither stop does.
   // Sampled in sRGB; the steps are fine enough that the worst case is found to
-  // within rounding whatever space the gradient interpolates in.
+  // within rounding whatever space the gradient interpolates in. Stops at the same
+  // position are a hard edge, which paints nothing between them.
   const STEPS = 32;
-  const spread = (colors) => {
-    if (colors.length < 2) return colors;
+  const spread = (gradients) => gradients.flatMap((list) => {
     const out = [];
-    for (let i = 0; i + 1 < colors.length; i += 1) {
-      const [from, to] = [colors[i], colors[i + 1]];
-      for (let step = 0; step < STEPS; step += 1) {
+    list.forEach((stop, i) => {
+      out.push(stop.color);
+      const next = list[i + 1];
+      if (!next || next.pos <= stop.pos) return;
+      const [from, to] = [stop.color, next.color];
+      for (let step = 1; step < STEPS; step += 1) {
         const t = step / STEPS;
         out.push({
           r: from.r + (to.r - from.r) * t,
@@ -62,17 +65,51 @@
           a: from.a + (to.a - from.a) * t,
         });
       }
+    });
+    return out;
+  });
+  const hex = ({ r, g, b, a }) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a.toFixed(2)})`;
+  // Each gradient layer of a background-image as its colour stops with resolved
+  // positions (0 to 1); null for a url() image, which cannot be read.
+  const COLOR = /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*(?:\([^()]*\)[^()]*)*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
+  const layersOf = (image) => {
+    const out = [];
+    let depth = 0, start = 0;
+    for (let i = 0; i < image.length; i += 1) {
+      if (image[i] === "(") depth += 1;
+      else if (image[i] === ")") depth -= 1;
+      else if (image[i] === "," && depth === 0) { out.push(image.slice(start, i)); start = i + 1; }
     }
-    out.push(colors[colors.length - 1]);
+    out.push(image.slice(start));
     return out;
   };
-  const hex = ({ r, g, b, a }) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a.toFixed(2)})`;
-  // Colour stops of every gradient layer; null for a url() image, which cannot be read.
   const stops = (image) => {
     if (!image || image === "none") return [];
     if (/url\(/.test(image)) return null;
-    const found = image.match(/(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*(?:\([^()]*\)[^()]*)*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi) || [];
-    return found.map(parse);
+    return layersOf(image).map((layer) => {
+      const list = [];
+      for (const match of layer.matchAll(COLOR)) {
+        const color = parse(match[0]);
+        // Up to two positions follow a stop; only percentages can be placed without layout.
+        const after = layer.slice(match.index + match[0].length).match(/^\s*(-?[\d.]+%)?\s*(-?[\d.]+%)?/);
+        const positions = [after?.[1], after?.[2]].filter(Boolean).map((p) => parseFloat(p) / 100);
+        if (positions.length === 0) list.push({ color, pos: null });
+        for (const pos of positions) list.push({ color, pos });
+      }
+      // Unplaced stops: the first at 0, the last at 1, others evenly between their
+      // placed neighbours; a stop never sits before the one ahead of it.
+      if (list.length && list[0].pos === null) list[0].pos = 0;
+      if (list.length && list[list.length - 1].pos === null) list[list.length - 1].pos = 1;
+      for (let i = 0; i < list.length; i += 1) {
+        if (list[i].pos !== null) continue;
+        let j = i;
+        while (list[j].pos === null) j += 1;
+        const [a, b] = [list[i - 1].pos, list[j].pos];
+        for (let k = i; k < j; k += 1) list[k].pos = a + ((b - a) * (k - i + 1)) / (j - i + 1);
+      }
+      for (let i = 1; i < list.length; i += 1) list[i].pos = Math.max(list[i].pos, list[i - 1].pos);
+      return list;
+    });
   };
   const path = (element) => {
     const parts = [];
@@ -119,35 +156,48 @@
       // Every ancestor up to the root: a background only matters above the first
       // opaque one, but opacity anywhere fades the whole group beneath it.
       const chain = [];
-      let unmeasurable = null;
       for (let el = element; el; el = el.parentElement) {
         const s = getComputedStyle(el);
-        const image = el === element && clipped ? [] : stops(s.backgroundImage);
-        if (image === null) { unmeasurable = el; break; }
-        const color = el === element && clipped ? { r: 0, g: 0, b: 0, a: 0 } : parse(s.backgroundColor);
-        chain.push({ color, image: spread(image), opacity: parseFloat(s.opacity) });
+        const own = el === element && clipped;
+        const image = own ? [] : stops(s.backgroundImage);
+        chain.push({
+          element: el,
+          color: own ? { r: 0, g: 0, b: 0, a: 0 } : parse(s.backgroundColor),
+          // One sample list per gradient layer; null for an image that cannot be read.
+          gradients: image === null ? null : image.map((gradient) => spread([gradient])),
+          opacity: parseFloat(s.opacity),
+        });
       }
-      if (unmeasurable) {
-        failures.push({ text: text.slice(0, 60), path: path(element), fixture: fixture(element), reason: `background image on ${path(unmeasurable)} cannot be measured` });
-        continue;
-      }
-      // Paint from the root down. Each candidate is one choice of gradient colour per
+      // Paint from the root down. Each candidate is one choice of colour per gradient
       // layer; an element with opacity below 1 remembers what was painted beneath it,
       // so its whole group (backgrounds inside it and the text) is faded over that.
-      let candidates = [{ bg: page, groups: [] }];
+      // An unreadable image leaves the backdrop unknown until an opaque fill covers
+      // it, and a group faded over an unknown backdrop stays unknown.
+      let candidates = [{ bg: page, groups: [], unknown: null }];
       for (const layer of chain.reverse()) {
-        candidates = candidates.map(({ bg, groups }) => ({
-          bg,
-          groups: layer.opacity < 1 ? [...groups, { base: bg, opacity: layer.opacity }] : groups,
+        candidates = candidates.map((c) => ({
+          ...c,
+          groups: layer.opacity < 1 ? [...c.groups, { base: c.bg, unknown: c.unknown, opacity: layer.opacity }] : c.groups,
+          bg: over(layer.color, c.bg),
+          unknown: layer.color.a === 1 ? null : c.unknown,
         }));
-        candidates = candidates.map((c) => ({ ...c, bg: over(layer.color, c.bg) }));
-        if (layer.image.length) {
-          candidates = candidates.flatMap((c) => layer.image.map((stop) => ({ ...c, bg: over(stop, c.bg) })));
+        if (layer.gradients === null) {
+          candidates = candidates.map((c) => ({ ...c, unknown: layer.element }));
+        } else {
+          // The last listed layer is painted first.
+          for (const samples of [...layer.gradients].reverse()) {
+            candidates = candidates.flatMap((c) => samples.map((stop) => ({ ...c, bg: over(stop, c.bg) })));
+          }
         }
         // An opaque fill hides every choice beneath it, unless a fading group spans it.
-        if (layer.color.a === 1 && !layer.image.length && candidates.every((c) => !c.groups.length)) {
+        if (layer.color.a === 1 && layer.gradients?.length === 0 && candidates.every((c) => !c.groups.length)) {
           candidates = [candidates[0]];
         }
+      }
+      const unknown = candidates.map((c) => c.unknown ?? c.groups.find((g) => g.unknown)?.unknown).find(Boolean);
+      if (unknown) {
+        failures.push({ text: text.slice(0, 60), path: path(element), fixture: fixture(element), reason: `background image on ${path(unknown)} cannot be measured` });
+        continue;
       }
       const fade = (color, groups) => groups.reduceRight((painted, { base, opacity }) => mix(base, painted, opacity), color);
       const size = parseFloat(style.fontSize);
