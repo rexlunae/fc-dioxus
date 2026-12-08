@@ -219,7 +219,8 @@ Current action/surface APIs refine the proposals below:
   `Split { primary_only: true }` leaves the bar and the secondary pane out and gives the
   primary pane the whole split, without building what is in it again: use it for a
   panel that opens and closes beside a transcript or an editor, in place of rendering
-  the content once inside a split and once without.
+  the content once inside a split and once without. Scroll offsets are left to the
+  browser, which clamps one when a pane grows past its content, as on any resize.
 - `DatePicker` ports `datepicker.ts` on `behavior::date::Date`, a validated civil date
   with exact day arithmetic and ISO text, so no time zone can shift a day. The grid has
   one tab stop; arrows move by day (swapped in RTL) and week, Home and End to the week's

@@ -178,7 +178,8 @@ fn separator(
 ///
 /// `primary_only` shows the primary pane alone, across the whole split: a panel beside a
 /// transcript or an editor opens and closes with it, and what is in the primary pane is
-/// not built again, so a draft and the place it was scrolled to stay.
+/// not built again, so its state and any draft in it stay. A scroll offset is the
+/// browser's: it stays unless the pane grows past its content, as on any resize.
 #[component]
 pub fn Split(
     label: AccessibleName,
