@@ -32,7 +32,8 @@ fc_modifier! { enum PaneWidth for PANE { Given => None, Fixed => "fixed" } }
 fc_modifier! { enum PaneHeaderSize for PANE_HEADER { Bar => None, Compact => "compact" } }
 
 /// Whether a [`NavSidebar`] is the frame's own, directly in an [`AppFrame`], which a
-/// narrow frame turns into a drawer, or a second navigation inside an [`AppMain`].
+/// narrow frame turns into a drawer, or a second navigation inside an [`AppMain`] or
+/// [`AppColumns`].
 #[derive(Clone, Copy)]
 pub(crate) struct FrameSidebar(pub(crate) bool);
 
@@ -132,6 +133,8 @@ pub fn AppColumns(
         ClassList::new(&APP.element("columns")).extend(class.as_deref()),
         &[],
     );
+    // Its navigation is a second one, even straight inside a frame.
+    use_context_provider(|| FrameSidebar(false));
     rsx! { div { ..attributes, {children} } }
 }
 

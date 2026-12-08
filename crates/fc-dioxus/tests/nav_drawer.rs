@@ -1,4 +1,5 @@
-//! A frame's own sidebar brings the scrim a narrow frame lays under it as a drawer.
+//! A frame's own sidebar brings the scrim a narrow frame lays under it as a drawer,
+//! once mounted; the browser suite covers the mounted sidebar.
 use dioxus::prelude::*;
 use fc_dioxus::prelude::*;
 
@@ -9,7 +10,10 @@ fn render(app: fn() -> Element) -> String {
 }
 
 #[test]
-fn the_frames_own_sidebar_brings_a_scrim_just_before_it() {
+fn server_rendered_markup_keeps_the_sidebar_beside_the_page() {
+    // The scrim opts the frame into the drawer, and only a mounted sidebar can close
+    // one, so markup rendered before the app is live has none. The browser suite
+    // checks the scrim a mounted sidebar brings.
     fn app() -> Element {
         rsx! { AppFrame {
             NavSidebar { label: name!("Main"), title: rsx! { "Workspace" },
@@ -19,58 +23,6 @@ fn the_frames_own_sidebar_brings_a_scrim_just_before_it() {
         } }
     }
     let html = render(app);
-    let scrim = html.find("class=\"fc-app__scrim\"");
-    let nav = html.find("<nav");
-    assert!(
-        scrim.is_some() && nav.is_some(),
-        "a frame's own sidebar brings a scrim: {html}"
-    );
-    let (Some(scrim), Some(nav)) = (scrim, nav) else {
-        return;
-    };
-    assert!(
-        scrim < nav,
-        "the scrim comes just before the sidebar: {html}"
-    );
-    assert_eq!(html.matches("fc-app__scrim").count(), 1, "{html}");
-    let tag = &html[html[..scrim].rfind('<').unwrap_or(0)..nav];
-    assert!(
-        tag.contains("aria-hidden=\"true\""),
-        "the scrim is hidden from assistive technology: {tag}"
-    );
-}
-
-#[test]
-fn a_second_navigation_or_a_fixed_sidebar_brings_none() {
-    fn columns() -> Element {
-        rsx! { AppFrame {
-            AppMain { AppView { AppColumns {
-                NavSidebar { label: name!("Settings pages"), collapsible: false, title: rsx! { "Settings" },
-                    NavList { NavLink { label: "General", href: "#general" } }
-                }
-                AppMain { "Page" }
-            } } }
-        } }
-    }
-    fn fixed() -> Element {
-        rsx! { AppFrame {
-            NavSidebar { label: name!("Main"), collapsible: false, title: rsx! { "Workspace" },
-                NavList { NavLink { label: "Projects", href: "#projects" } }
-            }
-            AppMain { "Page" }
-        } }
-    }
-    fn alone() -> Element {
-        rsx! { NavSidebar { label: name!("Main"), title: rsx! { "Workspace" },
-            NavList { NavLink { label: "Projects", href: "#projects" } }
-        } }
-    }
-    for (name, app) in [
-        ("columns", columns as fn() -> Element),
-        ("fixed", fixed),
-        ("alone", alone),
-    ] {
-        let html = render(app);
-        assert!(!html.contains("fc-app__scrim"), "{name}: {html}");
-    }
+    assert!(html.contains("<nav"), "{html}");
+    assert!(!html.contains("fc-app__scrim"), "{html}");
 }

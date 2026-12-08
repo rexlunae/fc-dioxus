@@ -445,7 +445,7 @@ for (const dir of ["ltr", "rtl"]) test(`tabs and toolbars rove with arrows in ${
 });
 
 for (const dir of ["ltr", "rtl"]) {
-  test(`an expanded sidebar is a drawer over the page at 320px, closed by a link, Escape or the scrim (${dir})`, async () => {
+  test(`an expanded sidebar is a drawer over the page at 320px, closed by a link, Escape, Tab or the scrim (${dir})`, async () => {
     await load(`fixtures=false&theme=light${dir === "rtl" ? "&dir=rtl" : ""}`, 320);
     const frame = "document.querySelector('#app .fc-app')";
     const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
@@ -480,6 +480,7 @@ for (const dir of ["ltr", "rtl"]) {
     assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "false", "the example starts as a rail");
     const rail = await evaluate(measure);
     assert.equal(rail.scrimBeforeNav, true, "the frame's own sidebar brings its scrim");
+    assert.equal(await evaluate("document.querySelectorAll('#app .fc-app__scrim').length"), 1, "only a frame's own sidebar brings one");
     await open();
     const drawer = await evaluate(measure);
     assert.ok(drawer.nav > rail.nav, `the sidebar expands: ${rail.nav} -> ${drawer.nav}`);
@@ -507,6 +508,19 @@ for (const dir of ["ltr", "rtl"]) {
     await open();
     await evaluate(`${frame}.querySelectorAll('.fc-nav__link')[1].click()`);
     await closed();
+
+    // Tab from the drawer's last link leaves it, which closes it, so focus is never
+    // on a control behind the scrim. Focus events fire only in a focused page.
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    try {
+      await open();
+      await evaluate(`[...${frame}.querySelectorAll('.fc-nav__link')].at(-1).focus()`);
+      await press("Tab", "Tab", 9);
+      await closed();
+      assert.equal(await evaluate(`${frame}.querySelector('.fc-nav').contains(document.activeElement)`), false, "focus went on to the page");
+    } finally {
+      await send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    }
   });
 }
 

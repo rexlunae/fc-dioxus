@@ -36,7 +36,8 @@ struct Drawer(Callback<bool>);
 /// an app's remembered width for another page, collapses again where the sidebar would
 /// cover the page. A sidebar already open when its frame narrows stays open as a
 /// drawer. It closes when a link in it is chosen, on Escape, which returns focus to the
-/// toggle, and on a click on the scrim.
+/// toggle, when focus moves out of it, and on a click on the scrim. The scrim appears
+/// only once the sidebar is mounted, so server-rendered markup keeps it beside the page.
 #[component]
 pub fn NavSidebar(
     label: AccessibleName,
@@ -62,6 +63,10 @@ pub fn NavSidebar(
     let own = try_consume_context::<FrameSidebar>().is_some_and(|frame| frame.0);
     let mut toggle: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
     let mut by_toggle = use_signal(|| false);
+    // The scrim opts the frame into the drawer, so it appears only once the sidebar
+    // is mounted and can close it: server-rendered markup keeps the sidebar beside
+    // the page.
+    let mut mounted = use_signal(|| false);
     // Upstream nav.ts: the scrim being laid out says the frame is narrow, so the
     // breakpoint lives only in the stylesheet.
     let target = scrim.clone();
@@ -111,11 +116,25 @@ pub fn NavSidebar(
     let toggle_label = toggle_label.map_or_else(|| "Sidebar".to_owned(), |l| l.to_string());
     rsx! {
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_NAV_CSS } }
-        if own && collapsible {
+        if own && collapsible && mounted() {
             div { class: scrim_class(), id: "{scrim}", aria_hidden: "true", onclick: move |_| close.call(false) }
         }
         nav { id: "{id}", aria_label: label.to_string(),
+            onmounted: move |_| mounted.set(true),
             onkeydown: move |event| if event.key() == Key::Escape { close.call(true) },
+            // Focus moving out of a drawer, as Tab from its last link does, closes it,
+            // so nothing behind the scrim is ever focused.
+            onfocusout: {
+                let nav = id.clone();
+                move |_| {
+                    let nav = nav.clone();
+                    spawn(async move {
+                        if DomBridge.focus_left(&nav).await == Ok(true) {
+                            close.call(false);
+                        }
+                    });
+                }
+            },
             ..attributes,
             div { class: BEM.element("header"),
                 span { class: BEM.element("title"), {title} }
