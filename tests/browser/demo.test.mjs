@@ -484,7 +484,8 @@ for (const dir of ["ltr", "rtl"]) {
     assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "false", "the example starts as a rail");
     const rail = await evaluate(measure);
     assert.equal(rail.scrimBeforeNav, true, "the frame's own sidebar brings its scrim");
-    assert.equal(await evaluate("document.querySelectorAll('#app .fc-app__scrim').length"), 1, "only a frame's own sidebar brings one");
+    assert.equal(await evaluate("[...document.querySelectorAll('#app .fc-app__scrim')].every(scrim => scrim.parentElement.matches('.fc-app') && scrim.nextElementSibling?.matches('.fc-nav'))"), true, "only a frame's own sidebar brings one");
+    assert.equal(await evaluate("document.querySelectorAll('#app .fc-app__scrim').length"), await evaluate("[...document.querySelectorAll('#app .fc-app > .fc-nav')].length"), "every frame's own sidebar brings one");
     await open();
     const drawer = await evaluate(measure);
     assert.ok(drawer.nav > rail.nav, `the sidebar expands: ${rail.nav} -> ${drawer.nav}`);
@@ -528,6 +529,19 @@ for (const dir of ["ltr", "rtl"]) {
   });
 }
 
+test("a destination in a drawer that is not a link closes it, through use_nav_dismiss", async () => {
+  await load("fixtures=false&theme=light", 320);
+  const frame = "document.querySelector('#app a[aria-label=\"Synced\"]').closest('.fc-app')";
+  const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
+  await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
+  await evaluate(`${toggle}.click()`);
+  await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
+  await settle();
+  assert.equal(await evaluate(`getComputedStyle(${frame}.querySelector('.fc-nav')).position`), "absolute", "the sidebar is a drawer");
+  await evaluate(`${frame}.querySelector('a[aria-label="Synced"]').click()`);
+  await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+});
+
 test("a sidebar beside the page stays open when a link is chosen or Escape pressed", async () => {
   await load("fixtures=false&theme=light", 1200);
   const frame = "document.querySelector('#app .fc-app')";
@@ -543,6 +557,34 @@ test("a sidebar beside the page stays open when a link is chosen or Escape press
   await evaluate(`${frame}.querySelectorAll('.fc-nav__link')[1].click()`);
   await settle();
   assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "true", "neither closes a sidebar beside the page");
+  await evaluate(`${toggle}.click()`);
+  await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+});
+
+test("closing a drawer leaves the sidebar's own width, which a wide frame shows again", async () => {
+  await load("fixtures=false&theme=light", 1200);
+  const frame = "document.querySelector('#app .fc-app')";
+  const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
+  const resize = async width => {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
+    await settle();
+  };
+  await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
+  await evaluate(`${toggle}.click()`);
+  await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
+  try {
+    await resize(320);
+    assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "true", "a sidebar open when its frame narrows stays open, as a drawer");
+    await evaluate(`${frame}.querySelector('.fc-app__scrim').click()`);
+    await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+    await resize(1200);
+    await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
+    await settle();
+    assert.equal(await evaluate(`getComputedStyle(${frame}.querySelector('.fc-nav')).position`), "static", "the sidebar is beside the page at its own width again");
+  } finally {
+    await resize(1200);
+  }
   await evaluate(`${toggle}.click()`);
   await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
 });
