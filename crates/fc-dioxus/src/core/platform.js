@@ -7,6 +7,12 @@ try {
   }
   const node = document.getElementById(data);
   if (!node) return "missing";
+  if (operation === "disclosed") {
+    // The section a summary belongs to: the toggle event does not carry its state on
+    // every renderer, so it is read from the element.
+    const details = node.closest("details");
+    return details ? String(details.open) : "missing";
+  }
   if (operation === "edges" || operation === "page") {
     if (operation === "page") {
       const rtl = getComputedStyle(node).direction === "rtl";

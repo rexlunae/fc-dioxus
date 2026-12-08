@@ -455,6 +455,43 @@ for (const dir of ["ltr", "rtl"]) {
   });
 }
 
+test("a disclosure opens and closes in one click or key, whichever state it started in", async () => {
+  await load("fixtures=false&theme=light", 1200);
+  const sections = "[...document.querySelectorAll('#disclosure .fc-disclosure')]";
+  const find = text => `${sections}.find(d => d.querySelector('summary').textContent.trim().startsWith(${JSON.stringify(text)}))`;
+  for (const [name, starts] of [["Closed", false], ["Open", true], ["Boxed, open", true]]) {
+    const details = find(name);
+    assert.equal(await evaluate(`${details}.open`), starts, `${name} starts ${starts ? "open" : "closed"}`);
+    await evaluate(`${details}.querySelector('summary').click()`);
+    await until(`${details}.open === ${!starts}`);
+    await evaluate(`${details}.querySelector('summary').click()`);
+    await until(`${details}.open === ${starts}`);
+    await evaluate(`${details}.querySelector('summary').focus()`);
+    await press("Enter", "Enter", 13);
+    await until(`${details}.open === ${!starts}`);
+    await press(" ", "Space", 32);
+    await until(`${details}.open === ${starts}`);
+  }
+  // What the platform opens itself, as find in page does, the next click closes.
+  const closed = find("Boxed, closed");
+  await evaluate(`${closed}.open = true`);
+  await until(`${closed}.open === true`);
+  await settle();
+  await evaluate(`${closed}.querySelector('summary').click()`);
+  await until(`${closed}.open === false`);
+  await settle();
+  assert.equal(await evaluate(`${closed}.open`), false, "it stays closed");
+  // The same for a section that started open and the platform closed.
+  const opened = find("Open");
+  await evaluate(`${opened}.open = false`);
+  await until(`${opened}.open === false`);
+  await settle();
+  await evaluate(`${opened}.querySelector('summary').click()`);
+  await until(`${opened}.open === true`);
+  await settle();
+  assert.equal(await evaluate(`${opened}.open`), true, "it stays open");
+});
+
 test("sliders fill to their value and carousels page between their ends", async () => {
   await load("fixtures=false&theme=light", 320);
   const slider = "document.querySelector('#slider input[type=range]')";

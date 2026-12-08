@@ -186,6 +186,26 @@ impl DomBridge {
             None => Err(DomError::Unsupported),
         }
     }
+    /// Whether the `<details>` around the node, such as its summary, is open. The
+    /// `toggle` event does not say on every renderer, so a disclosure asks.
+    /// # Errors
+    /// Returns a host error when the target or API is unavailable.
+    pub async fn disclosed(self, id: &Id) -> Result<bool, DomError> {
+        let eval = document::eval(include_str!("platform.js"));
+        eval.send(("disclosed", id.as_str(), ""))
+            .map_err(|_| DomError::Unsupported)?;
+        match eval
+            .join::<String>()
+            .await
+            .map_err(|_| DomError::Unsupported)?
+            .as_str()
+        {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            "missing" => Err(DomError::MissingTarget),
+            _ => Err(DomError::Unsupported),
+        }
+    }
     /// Scroll a container by most of its visible width, forwards in the reading direction
     /// or back.
     /// # Errors

@@ -41,3 +41,16 @@ test("select placement matches upstream and keeps flipped lists inside the viewp
     else Reflect.deleteProperty(globalThis, "window");
   }
 });
+
+test("a disclosure's state is read from the details around its summary", async () => {
+  const section = { open: true };
+  const summary = { closest: selector => selector === "details" ? section : null };
+  const loose = { closest: () => null };
+  const doc = { getElementById: id => ({ summary, loose })[id] ?? null };
+  const ask = id => bridge({ recv: async () => ["disclosed", id, ""] }, doc, {});
+  assert.equal(await ask("summary"), "true");
+  section.open = false;
+  assert.equal(await ask("summary"), "false");
+  assert.equal(await ask("loose"), "missing", "a node outside any details");
+  assert.equal(await ask("gone"), "missing");
+});

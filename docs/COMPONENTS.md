@@ -898,10 +898,13 @@ Horizontal renders `<hr>`; vertical renders `role=separator aria-orientation=ver
 ```
 
 `<details>`/`<summary>`; works before hydration. `hint` says what a closed section
-holds ("12,480 tokens"), beside the chevron. The platform opens and closes it. To do
-so from outside as well ("open every section"), keep a signal, pass it as `open` and
-set it from `onopenchange`, which reports the state after every change. The section
-is never rebuilt for it, so a half-filled field inside keeps its text.
+holds ("12,480 tokens"), beside the chevron. Once live, a click or key on the summary
+changes the component's state and the document follows; what the platform opens itself
+(find in page, a link to something inside) is read back with `DomBridge::disclosed`. To
+open or close a section from outside ("open every section"), keep a signal, pass it as
+`open` and set it from `onopenchange`, which reports each change the reader or the
+platform makes. The section is never rebuilt for it, so a half-filled field inside keeps
+its text.
 
 ### Dialog and sheets (`dialog.css`)
 

@@ -3,9 +3,10 @@
 #![forbid(unsafe_code)]
 #![cfg(feature = "testing")]
 
-use dioxus::core::{ElementId, Mutation};
+use dioxus::core::{AttributeValue, ElementId, Mutation};
 use dioxus_html::{
-    set_event_converter, PlatformEventData, SerializedHtmlEventConverter, SerializedToggleData,
+    set_event_converter, PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData,
+    SerializedToggleData,
 };
 use fc_dioxus::prelude::*;
 use std::{
@@ -50,64 +51,149 @@ fn Section() -> Element {
     }
 }
 
-/// The element that listens for `toggle`, as the first render names it.
-fn toggle_target(edits: &[Mutation]) -> Option<ElementId> {
-    edits.iter().find_map(|edit| match edit {
-        Mutation::NewEventListener { name, id } if name == "toggle" => Some(*id),
+/// The elements that listen for `name`, in the order the first render made them.
+fn listeners(edits: &[Mutation], name: &str) -> Vec<ElementId> {
+    edits
+        .iter()
+        .filter_map(|edit| match edit {
+            Mutation::NewEventListener { name: event, id } if event == name => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The value a render gave the `open` attribute, if it set it.
+fn open_written(edits: &[Mutation]) -> Option<bool> {
+    edits.iter().rev().find_map(|edit| match edit {
+        Mutation::SetAttribute { name, value, .. } if *name == "open" => {
+            Some(matches!(value, AttributeValue::Bool(true)))
+        }
         _ => None,
     })
 }
 
-/// Whether a render changed the `open` attribute, which is when a browser fires `toggle`.
-fn sets_open(edits: &[Mutation]) -> bool {
-    edits
-        .iter()
-        .any(|edit| matches!(edit, Mutation::SetAttribute { name, .. } if *name == "open"))
+fn dispatch(dom: &VirtualDom, name: &str, data: Box<dyn Any>, id: ElementId) -> bool {
+    let event = Event::new(Rc::new(PlatformEventData::new(data)) as Rc<dyn Any>, true);
+    dom.runtime().handle_event(name, event.clone(), id);
+    event.default_action_enabled()
 }
 
-fn toggle(dom: &VirtualDom, id: ElementId) {
-    let data: Box<dyn Any> = Box::new(SerializedToggleData {});
-    let event = Event::new(Rc::new(PlatformEventData::new(data)) as Rc<dyn Any>, true);
-    dom.runtime().handle_event("toggle", event, id);
+/// The document's side of one `<details>`: whether it is open, and the `toggle` it
+/// fires when a render changes that.
+struct Document {
+    details: ElementId,
+    open: bool,
+}
+impl Document {
+    /// Render, and fire `toggle` if the render changed whether the element is open.
+    /// Returns whether it did.
+    fn settle(&mut self, dom: &mut VirtualDom) -> bool {
+        let written = open_written(&dom.render_immediate_to_vec().edits);
+        let changed = written.is_some_and(|open| open != self.open);
+        if let (true, Some(open)) = (changed, written) {
+            self.open = open;
+            dispatch(
+                dom,
+                "toggle",
+                Box::new(SerializedToggleData {}),
+                self.details,
+            );
+            let again = open_written(&dom.render_immediate_to_vec().edits);
+            assert!(
+                again.is_none_or(|open| open == self.open),
+                "its own toggle moves nothing"
+            );
+        }
+        changed
+    }
+}
+
+fn reported() -> Vec<bool> {
+    REPORTED.with(|reported| reported.borrow().clone())
 }
 
 #[test]
-fn a_disclosure_reports_its_state_and_keeps_its_content_when_its_owner_moves_it() {
+fn a_disclosure_knows_its_state_and_keeps_its_content_whoever_moves_it() {
     set_event_converter(Box::new(SerializedHtmlEventConverter));
     let mut dom = VirtualDom::new(Section);
     let first = dom.rebuild_to_vec();
-    let target = toggle_target(&first.edits);
-    assert!(target.is_some(), "the section listens for toggle");
-    let Some(target) = target else { return };
+    let details = listeners(&first.edits, "toggle").first().copied();
+    let summary = listeners(&first.edits, "click").first().copied();
+    assert!(
+        details.is_some() && summary.is_some(),
+        "the section listens for toggle and click"
+    );
+    let (Some(details), Some(summary)) = (details, summary) else {
+        return;
+    };
     let stored = OPEN.with(Cell::get);
     assert!(stored.is_some(), "the component stored its signal");
     let Some(mut open) = stored else { return };
+    let mut document = Document {
+        details,
+        open: false,
+    };
+    let click = |dom: &VirtualDom| {
+        dispatch(
+            dom,
+            "click",
+            Box::new(SerializedMouseData::default()),
+            summary,
+        )
+    };
 
-    // The reader opens it. The document is already open, so the owner following along
-    // changes nothing a browser would fire another toggle for.
-    toggle(&dom, target);
-    dom.render_immediate_to_vec();
-    assert_eq!(REPORTED.with(|r| r.borrow().clone()), [true]);
+    // The reader opens it: the click is taken here, and the document follows.
+    assert!(!click(&dom), "the summary's own toggling is replaced");
+    assert!(document.settle(&mut dom));
+    assert_eq!(reported(), [true]);
     assert!(dioxus_ssr::render(&dom).contains("<details open"));
 
-    // The owner closes it, then opens it: each is one attribute change, one toggle.
+    // The owner closes it, then opens it. Nothing is reported back: it was the owner's.
     for want in [false, true] {
         dom.in_runtime(|| open.set(want));
-        let edits = dom.render_immediate_to_vec().edits;
         assert!(
-            sets_open(&edits),
-            "the owner's choice reaches the document: {edits:?}"
+            document.settle(&mut dom),
+            "the owner's choice reaches the document"
         );
-        toggle(&dom, target);
-        let after = dom.render_immediate_to_vec().edits;
-        assert!(
-            !sets_open(&after),
-            "reporting the owner's own change moves nothing: {after:?}"
-        );
-        assert_eq!(REPORTED.with(|r| r.borrow().last().copied()), Some(want));
-        assert_eq!(dom.in_runtime(|| *open.peek()), want);
+        assert_eq!(dioxus_ssr::render(&dom).contains("<details open"), want);
     }
+    assert_eq!(reported(), [true]);
+
+    // The reader closes it, and the owner's signal follows.
+    click(&dom);
+    assert!(document.settle(&mut dom));
+    assert_eq!(reported(), [true, false]);
+    assert!(!dom.in_runtime(|| *open.peek()));
+
     assert_eq!(built(), ["limits"], "the content was built once and kept");
+}
+
+/// A section that starts open. Some documents fire `toggle` for that and some do not.
+#[component]
+fn StartsOpen() -> Element {
+    rsx! {
+        FutureCss { stylesheets: Stylesheets::External,
+            Disclosure { summary: rsx! { "Usage" }, open: true,
+                onopenchange: move |now| REPORTED.with(|reported| reported.borrow_mut().push(now)),
+                "Shown"
+            }
+        }
+    }
+}
+
+#[test]
+fn a_toggle_the_section_caused_itself_is_not_reported_as_a_change() {
+    set_event_converter(Box::new(SerializedHtmlEventConverter));
+    REPORTED.with(|reported| reported.borrow_mut().clear());
+    let mut dom = VirtualDom::new(StartsOpen);
+    let first = dom.rebuild_to_vec();
+    let details = listeners(&first.edits, "toggle").first().copied();
+    assert!(details.is_some(), "the section listens for toggle");
+    let Some(details) = details else { return };
+    dispatch(&dom, "toggle", Box::new(SerializedToggleData {}), details);
+    dom.render_immediate_to_vec();
+    assert_eq!(reported(), [] as [bool; 0]);
+    assert!(dioxus_ssr::render(&dom).contains("<details open"));
 }
 
 #[component]
