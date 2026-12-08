@@ -416,6 +416,45 @@ for (const dir of ["ltr", "rtl"]) test(`tabs and toolbars rove with arrows in ${
   await until(`document.activeElement === ${items}[0]`);
 });
 
+for (const dir of ["ltr", "rtl"]) {
+  test(`an expanded sidebar leaves the page usable at 320px (${dir})`, async () => {
+    await load(`fixtures=false&theme=light${dir === "rtl" ? "&dir=rtl" : ""}`, 320);
+    const frame = "document.querySelector('#app .fc-app')";
+    const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
+    const measure = `(() => {
+      const frame = ${frame};
+      const box = e => e.getBoundingClientRect();
+      const main = frame.querySelector('.fc-app__main');
+      const title = frame.querySelector('.fc-page__title');
+      const detail = frame.querySelector('.fc-page__detail');
+      const action = frame.querySelector('.fc-page__actions button');
+      const meet = (a, b) => { const x = box(a), y = box(b); return x.left < y.right - .5 && y.left < x.right - .5 && x.top < y.bottom - .5 && y.top < x.bottom - .5; };
+      const centre = box(action);
+      return {
+        frame: box(frame).width, main: box(main).width, nav: box(frame.querySelector('.fc-nav')).width,
+        title: box(title).width, covered: meet(title, action) || meet(detail, action),
+        reachable: document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)?.closest('button') === action,
+      };
+    })()`;
+    await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
+    assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "false", "the example starts as a rail");
+    const rail = await evaluate(measure);
+    await evaluate(`${toggle}.click()`);
+    await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
+    await settle();
+    const open = await evaluate(measure);
+    assert.ok(open.nav > rail.nav, `the sidebar expands: ${rail.nav} -> ${open.nav}`);
+    for (const [state, measured] of [["rail", rail], ["expanded", open]]) {
+      assert.ok(measured.main >= measured.frame * 0.6, `${state}: the page keeps most of the frame, got ${measured.main} of ${measured.frame}`);
+      assert.ok(measured.title >= 32, `${state}: the title keeps a readable width, got ${measured.title}`);
+      assert.equal(measured.covered, false, `${state}: the heading runs under the action`);
+      assert.equal(measured.reachable, true, `${state}: the page's action can be reached by pointer`);
+    }
+    await evaluate(`${toggle}.click()`);
+    await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+  });
+}
+
 test("sliders fill to their value and carousels page between their ends", async () => {
   await load("fixtures=false&theme=light", 320);
   const slider = "document.querySelector('#slider input[type=range]')";
