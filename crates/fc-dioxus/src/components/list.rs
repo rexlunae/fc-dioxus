@@ -6,6 +6,7 @@ use crate::{
             availability_attributes, clipped_attributes, component_attributes, cut_attribute,
             full_text_title,
         },
+        platform::DomBridge,
     },
     prelude::*,
     theme::use_stylesheets,
@@ -126,14 +127,17 @@ pub fn ListItem(
     // Whether a clipped headline is cut is a fact of layout (the pane's width, the
     // text size, focus), so it is measured, and declared only while it holds.
     let mut cut = use_signal(|| false);
-    let mut node = use_signal(|| None::<std::rc::Rc<MountedData>>);
-    let measure = move || {
-        if let Some(node) = node.peek().clone() {
+    let mut mounted = use_signal(|| false);
+    let id = use_id();
+    let measure = {
+        let id = id.clone();
+        move || {
+            if !*mounted.peek() {
+                return;
+            }
+            let id = id.clone();
             spawn(async move {
-                if let (Ok(size), Ok(rect)) =
-                    (node.get_scroll_size().await, node.get_client_rect().await)
-                {
-                    let now = size.width > rect.size.width + 1.0;
+                if let Ok(now) = DomBridge.cut(&id).await {
                     if *cut.peek() != now {
                         cut.set(now);
                     }
@@ -145,10 +149,13 @@ pub fn ListItem(
         .as_ref()
         .map(|text| text.full_text().to_owned());
     // New text in the same width changes nothing a resize would report.
-    use_effect(use_reactive!(|full| {
-        let _ = &full;
-        measure();
-    }));
+    use_effect({
+        let measure = measure.clone();
+        use_reactive!(|full| {
+            let _ = &full;
+            measure();
+        })
+    });
     let mut clipped = Spread::default();
     if let Some(text) = &headline_clipped {
         let mut attributes = full_text_title(text);
@@ -158,10 +165,14 @@ pub fn ListItem(
         clipped = attributes;
     }
     let measured = headline_clipped.is_some();
-    let onmounted = move |event: MountedEvent| {
-        if measured {
-            node.set(Some(event.data()));
-            measure();
+    let target = measured.then(|| id.to_string());
+    let onmounted = {
+        let measure = measure.clone();
+        move |_: MountedEvent| {
+            if measured {
+                mounted.set(true);
+                measure();
+            }
         }
     };
     let remeasure = move || {
@@ -190,18 +201,20 @@ pub fn ListItem(
             rsx! {
                 a { class: headline_class, href, aria_current: current.then_some("page"),
                     onclick: move |event| { link.follow(&event); },
-                    onmounted, onresize: move |_| remeasure(), onfocus: move |_| remeasure(), onblur: move |_| remeasure(),
+                    id: target.clone(), onmounted, onresize: { let remeasure = remeasure.clone(); move |_| remeasure() },
+                    onfocus: { let remeasure = remeasure.clone(); move |_| remeasure() }, onblur: move |_| remeasure(),
                     ..link_state, {headline} }
             }
         }
         ListAction::Button(onclick) => rsx! {
             button { class: headline_class, r#type: "button", aria_current: current.then_some("true"),
                 onclick: move |_| if !blocked { onclick.call(()); },
-                onmounted, onresize: move |_| remeasure(), onfocus: move |_| remeasure(), onblur: move |_| remeasure(),
+                id: target.clone(), onmounted, onresize: { let remeasure = remeasure.clone(); move |_| remeasure() },
+                onfocus: { let remeasure = remeasure.clone(); move |_| remeasure() }, onblur: move |_| remeasure(),
                 ..button_state, {headline} }
         },
         ListAction::None | ListAction::Label => {
-            rsx! { span { class: BEM.element("headline"), onmounted, onresize: move |_| remeasure(), ..clipped, {headline} } }
+            rsx! { span { class: BEM.element("headline"), id: target, onmounted, onresize: move |_| remeasure(), ..clipped, {headline} } }
         }
     };
     let supporting = match (supporting_clipped, supporting) {
