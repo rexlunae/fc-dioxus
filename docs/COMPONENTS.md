@@ -206,9 +206,10 @@ Current action/surface APIs refine the proposals below:
   `nav.ts`: a drawer closes when a `NavLink` in it is chosen, on Escape (focus returns
   to the toggle) and on a click on the scrim. Whether it is a drawer is read from the
   scrim's layout (`DomBridge::laid_out`), so the breakpoint lives only in the
-  stylesheet. A drawer opens only from its toggle: an expansion from anywhere else (a
-  controlled `expanded` the app remembers, a frame that narrowed) collapses again
-  when the sidebar would cover the page.
+  stylesheet. A drawer opens only from its toggle: an expansion from anywhere else
+  (the first render, a controlled `expanded` the app remembers for another page)
+  collapses again when the sidebar would cover the page. A sidebar already open when
+  its frame narrows stays open, as a drawer.
 - `MultiSelect` keeps native checkboxes in a `<details>`, so choosing works without
   script. Filtering (`matches`), "Select visible", and "Clear" skip unavailable
   options; the summary uses `default_summary` unless given one; Escape closes it and

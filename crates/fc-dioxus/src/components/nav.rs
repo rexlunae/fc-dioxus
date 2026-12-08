@@ -32,9 +32,11 @@ struct Drawer(Callback<bool>);
 ///
 /// Directly in an [`AppFrame`], too narrow a frame lays the expanded sidebar over the
 /// page as a drawer, with a scrim over the rest (upstream app.css). A drawer opens only
-/// from the toggle: one that would open any other way, such as an app's remembered
-/// width or a frame that has narrowed, collapses again. It closes when a link in it is
-/// chosen, on Escape, which returns focus to the toggle, and on a click on the scrim.
+/// from the toggle: an expansion that comes any other way, such as the first render or
+/// an app's remembered width for another page, collapses again where the sidebar would
+/// cover the page. A sidebar already open when its frame narrows stays open as a
+/// drawer. It closes when a link in it is chosen, on Escape, which returns focus to the
+/// toggle, and on a click on the scrim.
 #[component]
 pub fn NavSidebar(
     label: AccessibleName,
