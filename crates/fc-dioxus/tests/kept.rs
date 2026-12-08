@@ -1,5 +1,6 @@
-//! Content survives being hidden: a disclosure its owner opens and closes, and a tab
-//! panel left for another tab, keep what is inside them instead of building it again.
+//! Content survives being hidden: a disclosure its owner opens and closes, a tab panel
+//! left for another tab, and the pane a split's other pane opens and closes beside, keep
+//! what is inside them instead of building it again.
 #![forbid(unsafe_code)]
 #![cfg(feature = "testing")]
 
@@ -18,6 +19,7 @@ use std::{
 thread_local! {
     static OPEN: Cell<Option<Signal<bool>>> = const { Cell::new(None) };
     static TAB: Cell<Option<Signal<Option<String>>>> = const { Cell::new(None) };
+    static ALONE: Cell<Option<Signal<bool>>> = const { Cell::new(None) };
     static REPORTED: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
     static BUILT: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
@@ -261,4 +263,57 @@ fn a_kept_tab_panel_stays_hidden_in_the_document_and_is_built_once() {
         ["prompts", "profiles", "plain", "plain"],
         "kept panels are built once; a panel that is not kept is built on each visit"
     );
+}
+
+#[component]
+fn Beside(primary_last: bool) -> Element {
+    let alone = use_signal(|| true);
+    ALONE.with(|cell| cell.set(Some(alone)));
+    rsx! {
+        FutureCss { stylesheets: Stylesheets::External,
+            Split { label: name!("Conversation and details"), default_value: 66.0, primary_last,
+                primary_only: alone(),
+                primary: rsx! { Draft { name: "transcript" } },
+                secondary: rsx! { Draft { name: "details" } },
+            }
+        }
+    }
+}
+
+#[test]
+fn a_split_opens_and_closes_its_second_pane_without_building_the_first_again() {
+    for primary_last in [false, true] {
+        BUILT.with(|built| built.borrow_mut().clear());
+        let mut dom = VirtualDom::new_with_props(Beside, BesideProps { primary_last });
+        dom.rebuild_in_place();
+        let stored = ALONE.with(Cell::get);
+        assert!(stored.is_some(), "the component stored its signal");
+        let Some(mut alone) = stored else { return };
+
+        // Alone, the primary pane is the whole split and nothing else is there.
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains("--fc-split-size: 100%"), "{html}");
+        assert!(!html.contains("role=\"separator\""), "{html}");
+        assert_eq!(html.matches("class=\"fc-split__pane").count(), 1, "{html}");
+        assert_eq!(built(), ["transcript"]);
+
+        dom.in_runtime(|| alone.set(false));
+        dom.render_immediate_to_vec();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains("--fc-split-size: 66%"), "{html}");
+        assert!(html.contains("role=\"separator\""), "{html}");
+        let (first, second) = (html.find("transcript draft"), html.find("details draft"));
+        assert!(first.is_some() && second.is_some(), "{html}");
+        assert_eq!(first > second, primary_last, "{html}");
+
+        dom.in_runtime(|| alone.set(true));
+        dom.render_immediate_to_vec();
+        dom.in_runtime(|| alone.set(false));
+        dom.render_immediate_to_vec();
+        assert_eq!(
+            built(),
+            ["transcript", "details", "details"],
+            "only the pane that left is built again"
+        );
+    }
 }

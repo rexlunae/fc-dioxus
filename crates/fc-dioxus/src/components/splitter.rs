@@ -175,6 +175,10 @@ fn separator(
 /// Enter collapses the primary pane to the minimum and restores it. A pane at zero is
 /// `hidden`, so Tab cannot walk into controls nobody can see. Drag with any pointer;
 /// Escape during a drag puts the bar back.
+///
+/// `primary_only` shows the primary pane alone, across the whole split: a panel beside a
+/// transcript or an editor opens and closes with it, and what is in the primary pane is
+/// not built again, so a draft and the place it was scrolled to stay.
 #[component]
 pub fn Split(
     label: AccessibleName,
@@ -193,6 +197,10 @@ pub fn Split(
     /// filling page body, and take its height.
     #[props(default)]
     fill: bool,
+    /// Leave the bar and the secondary pane out and give the primary pane the whole
+    /// split. The size is kept for when the secondary pane comes back.
+    #[props(default)]
+    primary_only: bool,
     #[props(default)] value: Option<ReadSignal<f64>>,
     #[props(default = 50.0)] default_value: f64,
     #[props(default = 0.0)] min: f64,
@@ -244,7 +252,7 @@ pub fn Split(
     if let (true, Some(block_size)) = (stacked, &block_size) {
         attributes.push(custom_property(CustomProperty::SplitBlockSize, block_size));
     }
-    let size = current();
+    let size = if primary_only { 100.0 } else { current() };
     let primary_view = rsx! {
         div { class: ClassList::new(PANE.block()).with_modifier(PANE, PaneRole::Primary).to_string(), id: "{pane}",
             hidden: (size <= 0.0).then_some(true),
@@ -268,10 +276,18 @@ pub fn Split(
         bar, &label, &pane, current, restore, drag, frame, onresize, &handle, rtl,
     );
     let secondary_view = rsx! { div { class: PANE.block(), {secondary} } };
+    // The primary pane keeps its place in each arrangement, so the rest coming and
+    // going leaves it mounted.
     rsx! {
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_SPLITTER_CSS } }
         div { onmounted: move |event| frame.set(Some(event.data())), ..attributes,
-            if primary_last { {secondary_view} {bar} {primary_view} } else { {primary_view} {bar} {secondary_view} }
+            if primary_last {
+                if !primary_only { {secondary_view} {bar} }
+                {primary_view}
+            } else {
+                {primary_view}
+                if !primary_only { {bar} {secondary_view} }
+            }
         }
     }
 }
