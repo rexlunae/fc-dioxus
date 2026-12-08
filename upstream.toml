@@ -1,4 +1,4 @@
 [upstream]
 repo = "https://github.com/rexlunae/future-css"
-rev = "15fc02bcc84e5ca4001ae2783598f9ed94d83b52"
+rev = "d8e6ca26ae04daaec2dd6b69bd62d28847ebbeb8"
 css-version = "0.0.0"
