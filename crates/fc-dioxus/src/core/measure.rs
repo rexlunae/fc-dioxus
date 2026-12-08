@@ -62,6 +62,8 @@ pub(crate) enum CustomProperty {
     SplitSize,
     /// A stacked split's block size.
     SplitBlockSize,
+    /// An application frame's block size, when it is not the viewport's.
+    AppBlockSize,
 }
 impl CustomProperty {
     const fn name(self) -> &'static str {
@@ -71,6 +73,7 @@ impl CustomProperty {
             Self::SliderPct => "--fc-slider-pct",
             Self::SplitSize => "--fc-split-size",
             Self::SplitBlockSize => "--fc-split-block-size",
+            Self::AppBlockSize => "--fc-app-block-size",
         }
     }
 }

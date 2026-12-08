@@ -3,6 +3,7 @@
 pub mod divider;
 
 pub mod alert;
+pub mod app;
 pub mod avatar;
 pub mod badge;
 pub mod breadcrumb;

@@ -19,7 +19,8 @@ where Dioxus forces a change, this file changes in the same commit.
 `Suggestions`, `Suggestion`, `ToolCall`, `Chat`, `ChatGroup`, `Message`, `MessageAction`,
 `MessagePart`, `Tabs`, `Tab`, `TabPanel`, `Toolbar`, `ToolbarItem`, `ToolbarDivider`,
 `ToolbarLabel`, `Slider`, `Carousel`, `Slide`, `Table`, `NavSidebar`, `NavHeading`,
-`NavList`, `NavLink`, `NavIcon`, `NavGroup`, `NavFooter`, `MultiSelect`, `Split`,
+`NavList`, `NavLink`, `NavIcon`, `NavGroup`, `NavFooter`, `AppFrame`, `AppMain`, `AppView`,
+`AppColumns`, `Page`, `PageContent`, `PageLead`, `Pane`, `PaneBody`, `MultiSelect`, `Split`,
 `Resizable`, `DatePicker`, `TimePicker`, `LinkButton`, `Select`, `Menu`, `MenuButton`,
 `ContextMenuArea`, `ContextStrip`, `Composer`, `CodeBlock`, `DiffView`, `GitSurface`, `DataGrid`, `Terminal`, `Webview`, `Editor`, `Prose`, and `ThemePicker` (without its custom-theme editor), plus the
 shared types re-exported by `fc_dioxus::prelude`. Other component signatures below
@@ -353,6 +354,7 @@ Shared types (`Availability`, `Lifecycle`, `MessageRole`, `Tone`, `Orientation`,
 | `carousel.css` | `carousel` | `Carousel`, `CarouselItem` |
 | `empty-state.css` | `empty_state` | `EmptyState` |
 | `masthead.css` | `masthead` | `Masthead`, `MastheadLink` |
+| `app.css` | `app` | `AppFrame`, `AppMain`, `AppView`, `AppColumns`, `Page`, `PageContent`, `PageLead`, `Pane`, `PaneBody` |
 | `nav.css` | `nav` | `Nav`, `NavGroup`, `NavLink`, `NavList` |
 | `navbar.css` | `navbar` | `NavBar`, `NavBarItem` |
 | `tabs.css` | `tabs` | `Tabs`, `Tab`, `TabPanel` |
@@ -877,7 +879,7 @@ Horizontal renders `<hr>`; vertical renders `role=separator aria-orientation=ver
 ### Description list (`description-list.css`)
 
 ```rust
-#[component] fn DescriptionList(#[props(default)] layout: DlLayout,  // Columns, Stacked
+#[component] fn DescriptionList(#[props(default)] layout: DlLayout,  // Columns, Stacked, Compact
     #[props(default)] divided: bool, children: Element) -> Element;
 #[component] fn DescriptionItem(term: Element, #[props(default)] numeric: bool,  // __num
     children: Element) -> Element;
@@ -887,11 +889,13 @@ Horizontal renders `<hr>`; vertical renders `role=separator aria-orientation=ver
 
 ```rust
 #[component] fn Disclosure(summary: Element, #[props(default)] boxed: bool,
+    #[props(default)] hint: Option<Element>,                      // __hint, muted words at the end
     open: Option<ReadSignal<bool>>, #[props(default)] default_open: bool,
     onopenchange: Option<EventHandler<bool>>, children: Element) -> Element;
 ```
 
-`<details>`/`<summary>`; works before hydration.
+`<details>`/`<summary>`; works before hydration. `hint` says what a closed section
+holds ("12,480 tokens"), beside the chevron.
 
 ### Dialog and sheets (`dialog.css`)
 
@@ -1014,7 +1018,55 @@ disagree with the URL.
 ```
 
 `NavCurrent::Page` renders `aria-current="page"`, `Section` renders `aria-current="true"`,
-the two values the CSS styles.
+the two values the CSS styles. `NavSidebar { compact: true }` renders `fc-nav--compact`:
+shorter rows for an application with many destinations.
+
+### Application frame (`app.css`)
+
+The layout of an application that fills its window. An app builds its shell, its title
+bars and its side panes from these and writes no layout CSS of its own.
+
+```rust
+#[component] fn AppFrame(#[props(default)] block_size: Option<String>,   // --fc-app-block-size, when embedded
+    children: Element) -> Element;                                        // .fc-app: NavSidebar, then AppMain
+#[component] fn AppMain(children: Element) -> Element;                    // __main: banners, then AppView or a Page
+#[component] fn AppView(#[props(default = HtmlTag::Main)] tag: HtmlTag,   // __view: the document's <main>
+    children: Element) -> Element;
+#[component] fn AppColumns(children: Element) -> Element;                 // __columns: nav or fixed Pane, then AppMain
+
+#[component] fn Page(title: Clipped,                                      // the <h1>; names the section
+    #[props(default)] mark: Option<Element>,                              // decorative icon tile
+    #[props(default)] detail: Option<Element>,                            // a count or state beside the title
+    #[props(default)] nav: Option<Element>,                               // back and forward
+    #[props(default)] actions: Option<Element>,
+    #[props(default)] accent: bool,                                       // __header--accent
+    #[props(default)] fill: bool,                                         // __body--fill
+    children: Element) -> Element;
+#[component] fn PageContent(children: Element) -> Element;                // __content: centred column of sections
+#[component] fn PageLead(children: Element) -> Element;                   // __lead: what the page is for
+
+fc_modifier! { pub enum PaneSide for "fc-pane" { #[default] Start => None, End => "end" } }
+#[component] fn Pane(#[props(default)] title: Option<String>,             // header with an <h2>; names the pane
+    #[props(default)] label: Option<AccessibleName>,                      // the name when there is no title
+    #[props(default)] actions: Option<Element>,
+    #[props(default)] compact: bool,                                      // __header--compact
+    #[props(default)] tools: Option<Element>,                             // __tools: search, filters
+    #[props(default)] side: PaneSide,
+    #[props(default)] plain: bool,                                        // --plain
+    #[props(default)] fixed: bool,                                        // --fixed, in AppColumns
+    #[props(default = HtmlTag::Aside)] tag: HtmlTag,
+    children: Element) -> Element;
+#[component] fn PaneBody(#[props(default)] focusable: bool,               // tabindex=0, for a text-only body
+    children: Element) -> Element;                                        // __body: the scrolling part
+```
+
+A page has one header: a list to pick from or details of what is open go in a `Pane`
+beside it, inside a `Split { fill: true }` or `AppColumns`. `Page::title` is one line;
+`Clipped::lines(text, 1)` declares the elision (`data-fc-truncated` and a `title`) for a
+name that comes from data. A pane's children follow its header directly, so it holds
+either a `PaneBody` or content that scrolls its own parts, such as a transcript over a
+composer. A scrolling page body takes keyboard focus (`tabindex="0"`), so a page with
+nothing focusable in it can still be scrolled without a pointer.
 
 ### Navigation bar (`navbar.css`)
 
@@ -1638,6 +1690,7 @@ Drag-to-resize controls from `splitter.css` and the `splitter` binding: split pa
 #[component] fn Split(#[props(default)] orientation: Orientation,  // Horizontal: side by side
     /// `--stacked`; the block size comes from `--fc-split-block-size` (default 20rem).
     #[props(default)] stacked_block_size: Option<CssLength>,
+    #[props(default)] fill: bool,                                 // --fill: the whole of its region
     children: Element) -> Element;                                // SplitPane, Splitter, SplitPane
 #[component] fn SplitPane(#[props(default)] primary: bool,        // __pane--primary, the pane the value sizes
     children: Element) -> Element;

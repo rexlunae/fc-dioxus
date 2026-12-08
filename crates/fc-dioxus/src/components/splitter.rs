@@ -18,6 +18,7 @@ const PANE: Bem = Bem::new("fc-split__pane");
 const BAR: Bem = Bem::new("fc-splitter");
 const RESIZABLE: Bem = Bem::new("fc-resizable");
 fc_modifier! { enum SplitFlow for SPLIT { Row => None, Stacked => "stacked" } }
+fc_modifier! { enum SplitExtent for SPLIT { Content => None, Fill => "fill" } }
 fc_modifier! { enum PaneRole for PANE { Secondary => None, Primary => "primary" } }
 fc_modifier! { enum BarKind for BAR { Between => None, Edge => "edge" } }
 fc_modifier! { enum ResizeAxis for RESIZABLE { Inline => None, Block => "block" } }
@@ -188,6 +189,10 @@ pub fn Split(
     /// The split's block size when stacked, as a CSS length.
     #[props(default)]
     block_size: Option<String>,
+    /// Make the split the whole of its region, such as an application view or a
+    /// filling page body, and take its height.
+    #[props(default)]
+    fill: bool,
     #[props(default)] value: Option<ReadSignal<f64>>,
     #[props(default = 50.0)] default_value: f64,
     #[props(default = 0.0)] min: f64,
@@ -223,6 +228,14 @@ pub fn Split(
                     SplitFlow::Stacked
                 } else {
                     SplitFlow::Row
+                },
+            )
+            .with_modifier(
+                SPLIT,
+                if fill {
+                    SplitExtent::Fill
+                } else {
+                    SplitExtent::Content
                 },
             )
             .extend(class.as_deref()),

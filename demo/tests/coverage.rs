@@ -51,6 +51,7 @@ const IMPLEMENTED: &[&str] = &[
     "split-button.css",
     "fab.css",
     "masthead.css",
+    "app.css",
     "navbar.css",
     "pagination.css",
     "search.css",

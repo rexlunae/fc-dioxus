@@ -228,6 +228,10 @@ registry:
   with type roles and text utilities, the `Utility` enum, and the readable-text check
   (`fc_dioxus::testing::READABLE_TEXT_SCRIPT`). The model crates are unchanged from
   their published 0.1.0.
+  0.1.5 repins future-css for the application frame Agent 206 had been writing locally
+  (`app.css`: window, page title bar, side panes) and adds `AppFrame`, `AppMain`,
+  `AppView`, `AppColumns`, `Page`, `PageContent`, `PageLead`, `Pane` and `PaneBody`,
+  with `Disclosure::hint`, `DlLayout::Compact`, `NavSidebar::compact` and `Split::fill`.
 - docs.rs builds with every feature (configured in the library manifest).
 - The demo's web build published per release, linked from the docs and the README.
 - A compatibility table between `fc-dioxus` versions, Dioxus versions, and future-css
