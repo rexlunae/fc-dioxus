@@ -88,8 +88,15 @@ pub fn NavSidebar(
         });
     });
     use_context_provider(|| Drawer(close));
+    // Runs again once the sidebar is mounted, when the scrim it then renders lets the
+    // check see whether the frame is narrow: on a renderer that mounts later than it
+    // renders, such as LiveView, a check before the scrim exists would find nothing.
     use_effect(move || {
-        if state.get() && !*by_toggle.peek() {
+        let open = state.get();
+        if !mounted() {
+            return;
+        }
+        if open && !*by_toggle.peek() {
             close.call(false);
         }
         by_toggle.set(false);
