@@ -329,16 +329,21 @@ test("a dense row's cut headline keeps its full text and shows it whole with key
   const measure = `(() => { const link = ${links}[1]; const row = link.closest('.fc-list__item');
     return { focused: document.activeElement === link, cut: link.scrollWidth > link.clientWidth + 1, title: link.title,
       contained: link.getBoundingClientRect().bottom <= row.getBoundingClientRect().bottom + 0.5, height: row.getBoundingClientRect().height,
-      undeclared: ${links}.filter(l => !l.title || l.dataset.fcTruncated !== 'true').length,
+      declared: link.dataset.fcTruncated, untitled: ${links}.filter(l => !l.title).length,
+      misdeclared: ${links}.filter(l => (l.scrollWidth > l.clientWidth + 1) !== (l.dataset.fcTruncated === 'true')).length,
       width: row.getBoundingClientRect().width, overflow: document.documentElement.scrollWidth > innerWidth }; })()`;
   await evaluate(`${links}[1].scrollIntoView({ block: 'center' }), ${links}[0].focus()`);
   const before = await evaluate(measure);
   assert.equal(before.cut, true, "the long headline is cut at 320px");
   assert.ok(before.title.startsWith("A conversation whose title"), "the full text is the link's title");
-  assert.equal(before.undeclared, 0, "every dense headline declares its cut and full text");
+  assert.equal(before.untitled, 0, "every dense headline keeps its full text in its title");
+  await until(`${links}[1].dataset.fcTruncated === 'true'`);
+  assert.equal((await evaluate(measure)).misdeclared, 0, "only a cut headline is declared truncated");
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
   await until(`document.activeElement === ${links}[1]`);
+  await until(`${links}[1].dataset.fcTruncated === undefined`);
   const after = await evaluate(measure);
+  assert.equal(after.misdeclared, 0, "a headline shown whole is no longer declared cut");
   assert.equal(after.cut, false, "with keyboard focus the row shows its headline whole");
   assert.equal(after.contained, true, "the row grows to hold it");
   assert.ok(after.height > before.height, `row ${before.height}px -> ${after.height}px`);

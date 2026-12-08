@@ -2,7 +2,10 @@
 use crate::{
     core::{
         assets,
-        attrs::{availability_attributes, clipped_attributes, component_attributes},
+        attrs::{
+            availability_attributes, clipped_attributes, component_attributes, cut_attribute,
+            full_text_title,
+        },
     },
     prelude::*,
     theme::use_stylesheets,
@@ -76,10 +79,10 @@ pub enum ListAction {
 pub fn ListItem(
     #[props(default)] headline: Option<Element>,
     /// A headline the CSS cuts to one line, as a [`List`] that is `dense` does; any
-    /// dense headline can be cut, so give every dense row one. The cut is declared
-    /// and the full text kept in `title` on the row's action, which the pointer is
-    /// over anywhere in the row; with keyboard focus the row shows it whole. Used
-    /// instead of `headline`.
+    /// dense headline can be cut, so give every dense row one. The full text is the
+    /// `title` of the row's action, which the pointer is over anywhere in the row;
+    /// `data-fc-truncated` is set only while the row measures its text as cut, and
+    /// with keyboard focus the row shows it whole. Used instead of `headline`.
     #[props(default)]
     headline_clipped: Option<Clipped>,
     #[props(default)] overline: Option<Element>,
@@ -120,13 +123,52 @@ pub fn ListItem(
         state => availability_attributes(state),
     };
     let mut button_state = availability_attributes(&availability);
+    // Whether a clipped headline is cut is a fact of layout (the pane's width, the
+    // text size, focus), so it is measured, and declared only while it holds.
+    let mut cut = use_signal(|| false);
+    let mut node = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    let measure = move || {
+        if let Some(node) = node.peek().clone() {
+            spawn(async move {
+                if let (Ok(size), Ok(rect)) =
+                    (node.get_scroll_size().await, node.get_client_rect().await)
+                {
+                    let now = size.width > rect.size.width + 1.0;
+                    if *cut.peek() != now {
+                        cut.set(now);
+                    }
+                }
+            });
+        }
+    };
+    let full = headline_clipped
+        .as_ref()
+        .map(|text| text.full_text().to_owned());
+    // New text in the same width changes nothing a resize would report.
+    use_effect(use_reactive!(|full| {
+        let _ = &full;
+        measure();
+    }));
     let mut clipped = Spread::default();
     if let Some(text) = &headline_clipped {
-        let attributes = clipped_attributes(text);
+        let mut attributes = full_text_title(text);
+        attributes.extend(cut_attribute(cut()));
         link_state.extend(attributes.clone());
         button_state.extend(attributes.clone());
         clipped = attributes;
     }
+    let measured = headline_clipped.is_some();
+    let onmounted = move |event: MountedEvent| {
+        if measured {
+            node.set(Some(event.data()));
+            measure();
+        }
+    };
+    let remeasure = move || {
+        if measured {
+            measure();
+        }
+    };
     let headline = match headline_clipped {
         Some(text) => {
             let shown = text.shown();
@@ -147,15 +189,19 @@ pub fn ListItem(
             let href = link.href.clone();
             rsx! {
                 a { class: headline_class, href, aria_current: current.then_some("page"),
-                    onclick: move |event| { link.follow(&event); }, ..link_state, {headline} }
+                    onclick: move |event| { link.follow(&event); },
+                    onmounted, onresize: move |_| remeasure(), onfocus: move |_| remeasure(), onblur: move |_| remeasure(),
+                    ..link_state, {headline} }
             }
         }
         ListAction::Button(onclick) => rsx! {
             button { class: headline_class, r#type: "button", aria_current: current.then_some("true"),
-                onclick: move |_| if !blocked { onclick.call(()); }, ..button_state, {headline} }
+                onclick: move |_| if !blocked { onclick.call(()); },
+                onmounted, onresize: move |_| remeasure(), onfocus: move |_| remeasure(), onblur: move |_| remeasure(),
+                ..button_state, {headline} }
         },
         ListAction::None | ListAction::Label => {
-            rsx! { span { class: BEM.element("headline"), ..clipped, {headline} } }
+            rsx! { span { class: BEM.element("headline"), onmounted, onresize: move |_| remeasure(), ..clipped, {headline} } }
         }
     };
     let supporting = match (supporting_clipped, supporting) {

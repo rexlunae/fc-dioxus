@@ -71,7 +71,8 @@ fn a_clipped_headline_keeps_its_full_text_on_the_action() {
         .and_then(|link| link.split("</a>").next())
         .unwrap_or_default();
     // The pointer is over the action anywhere in the row, so the title goes there.
-    assert!(link.contains("data-fc-truncated=\"true\""), "{link}");
+    // Whether the text is cut is measured in a browser; unmeasured, nothing is declared.
+    assert!(!link.contains("data-fc-truncated"), "{link}");
     assert!(
         link.contains("title=\"A long conversation title\""),
         "{link}"
@@ -94,5 +95,5 @@ fn a_clipped_headline_on_a_button_row_keeps_its_full_text_there() {
     let html = render(app);
     let button = html.split("<button ").nth(1).unwrap_or_default();
     assert!(button.contains("title=\"Draft\""), "{button}");
-    assert!(button.contains("data-fc-truncated=\"true\""), "{button}");
+    assert!(!button.contains("data-fc-truncated"), "{button}");
 }
