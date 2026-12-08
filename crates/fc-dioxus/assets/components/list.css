@@ -64,7 +64,7 @@
     min-block-size: 3.5rem;
     padding-block: var(--fc-space-2);
     padding-inline: var(--fc-space-4);
-    color: var(--fc-color-text-default);
+    color: var(--fc-content-fg, var(--fc-color-text-default));
     border-radius: var(--fc-radius-md);
     transition: background-color var(--fc-duration-fast) var(--fc-easing-standard);
   }
@@ -83,7 +83,7 @@
     place-items: center;
     flex-shrink: 0;
     min-inline-size: var(--fc-size-target-comfortable);
-    color: var(--fc-color-text-muted);
+    color: var(--fc-content-muted, var(--fc-color-text-muted));
   }
 
   .fc-list__content {
@@ -95,7 +95,7 @@
   }
 
   .fc-list__overline {
-    color: var(--fc-color-text-muted);
+    color: var(--fc-content-muted, var(--fc-color-text-muted));
     font-size: var(--fc-font-size-xs);
     font-weight: var(--fc-font-weight-medium);
     line-height: var(--fc-line-height-snug);
@@ -119,7 +119,7 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    color: var(--fc-color-text-muted);
+    color: var(--fc-content-muted, var(--fc-color-text-muted));
     font-size: var(--fc-font-size-sm);
     line-height: var(--fc-line-height-normal);
   }
@@ -129,7 +129,7 @@
     flex-shrink: 0;
     align-items: center;
     gap: var(--fc-space-2);
-    color: var(--fc-color-text-muted);
+    color: var(--fc-content-muted, var(--fc-color-text-muted));
     font-size: var(--fc-font-size-sm);
   }
 
@@ -186,7 +186,11 @@
     background-color: color-mix(in oklab, currentColor calc(var(--fc-opacity-pressed-overlay) * 100%), transparent);
   }
 
+  /* A selected row paints its own surface, so its text leaves the surrounding
+     content color (a feature card's ink) for the selection's own pair. */
   .fc-list__item:has([aria-current]:not([aria-current="false"]), [aria-selected="true"]) {
+    --fc-content-fg: var(--fc-color-selected-fg);
+    --fc-content-muted: var(--fc-color-text-muted);
     background-color: var(--fc-color-selected-bg);
     color: var(--fc-color-selected-fg);
   }
@@ -203,9 +207,12 @@
 
   /* ---- Forced colors --------------------------------------------------- */
 
-  /* The selected fill is discarded; Highlight restates it. */
+  /* The selected fill is discarded; Highlight restates it. The row opts out of
+     forced colors, so its slots must take HighlightText too. */
   @media (forced-colors: active) {
     .fc-list__item:has([aria-current]:not([aria-current="false"]), [aria-selected="true"]) {
+      --fc-content-fg: HighlightText;
+      --fc-content-muted: HighlightText;
       background-color: Highlight;
       color: HighlightText;
       forced-color-adjust: none;

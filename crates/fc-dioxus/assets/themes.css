@@ -781,13 +781,13 @@
     --fc-card-border-style: solid;
   }
   [data-fc-palette="default"] {
-    --fc-color-bg-canvas: light-dark(#f9fafb, #050608);
-    --fc-color-bg-surface: light-dark(#ffffff, #0e0f13);
-    --fc-color-bg-raised: light-dark(#ffffff, #24262b);
-    --fc-color-bg-overlay: light-dark(#ffffff, #0e0f13);
-    --fc-color-bg-sunken: light-dark(#e6e8ec, #000000);
-    --fc-color-bg-subtle: light-dark(#e6e8ec, #0e0f13);
-    --fc-color-bg-muted: light-dark(#d2d4da, #24262b);
+    --fc-color-bg-canvas: light-dark(#f2fbff, #000514);
+    --fc-color-bg-surface: light-dark(#ffffff, #041020);
+    --fc-color-bg-raised: light-dark(#ffffff, #19273a);
+    --fc-color-bg-overlay: light-dark(#ffffff, #041020);
+    --fc-color-bg-sunken: light-dark(#d4eaff, #000000);
+    --fc-color-bg-subtle: light-dark(#d4eaff, #041020);
+    --fc-color-bg-muted: light-dark(#c1d6f2, #19273a);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -850,13 +850,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="blue"] {
-    --fc-color-bg-canvas: light-dark(#f8fafe, #03060c);
-    --fc-color-bg-surface: light-dark(#ffffff, #0a1017);
-    --fc-color-bg-raised: light-dark(#ffffff, #21272f);
-    --fc-color-bg-overlay: light-dark(#ffffff, #0a1017);
-    --fc-color-bg-sunken: light-dark(#dde9f9, #000000);
-    --fc-color-bg-subtle: light-dark(#dde9f9, #0a1017);
-    --fc-color-bg-muted: light-dark(#cad5e5, #21272f);
+    --fc-color-bg-canvas: light-dark(#f2fbff, #000514);
+    --fc-color-bg-surface: light-dark(#ffffff, #041020);
+    --fc-color-bg-raised: light-dark(#ffffff, #19273a);
+    --fc-color-bg-overlay: light-dark(#ffffff, #041020);
+    --fc-color-bg-sunken: light-dark(#d4eaff, #000000);
+    --fc-color-bg-subtle: light-dark(#d4eaff, #041020);
+    --fc-color-bg-muted: light-dark(#c1d6f2, #19273a);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -919,13 +919,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="violet"] {
-    --fc-color-bg-canvas: light-dark(#faf9fd, #07050b);
-    --fc-color-bg-surface: light-dark(#ffffff, #110e16);
-    --fc-color-bg-raised: light-dark(#ffffff, #28252e);
-    --fc-color-bg-overlay: light-dark(#ffffff, #110e16);
-    --fc-color-bg-sunken: light-dark(#eae5f6, #000000);
-    --fc-color-bg-subtle: light-dark(#eae5f6, #110e16);
-    --fc-color-bg-muted: light-dark(#d6d1e3, #28252e);
+    --fc-color-bg-canvas: light-dark(#fcf8ff, #080312);
+    --fc-color-bg-surface: light-dark(#ffffff, #120b1e);
+    --fc-color-bg-raised: light-dark(#ffffff, #292237);
+    --fc-color-bg-overlay: light-dark(#ffffff, #120b1e);
+    --fc-color-bg-sunken: light-dark(#ece2ff, #000000);
+    --fc-color-bg-subtle: light-dark(#ece2ff, #120b1e);
+    --fc-color-bg-muted: light-dark(#d8ceee, #292237);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -988,13 +988,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="forest"] {
-    --fc-color-bg-canvas: light-dark(#f8fbf8, #030703);
-    --fc-color-bg-surface: light-dark(#ffffff, #0a120b);
-    --fc-color-bg-raised: light-dark(#ffffff, #202922);
-    --fc-color-bg-overlay: light-dark(#ffffff, #0a120b);
-    --fc-color-bg-sunken: light-dark(#ddeddf, #000000);
-    --fc-color-bg-subtle: light-dark(#ddeddf, #0a120b);
-    --fc-color-bg-muted: light-dark(#c9d9cc, #202922);
+    --fc-color-bg-canvas: light-dark(#f2fef4, #000901);
+    --fc-color-bg-surface: light-dark(#ffffff, #021406);
+    --fc-color-bg-raised: light-dark(#ffffff, #172c1c);
+    --fc-color-bg-overlay: light-dark(#ffffff, #021406);
+    --fc-color-bg-sunken: light-dark(#d4f1d8, #000000);
+    --fc-color-bg-subtle: light-dark(#d4f1d8, #021406);
+    --fc-color-bg-muted: light-dark(#c0ddc5, #172c1c);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -1126,13 +1126,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="teal"] {
-    --fc-color-bg-canvas: light-dark(#f6fbfb, #010707);
-    --fc-color-bg-surface: light-dark(#ffffff, #061211);
-    --fc-color-bg-raised: light-dark(#ffffff, #1c2928);
-    --fc-color-bg-overlay: light-dark(#ffffff, #061211);
-    --fc-color-bg-sunken: light-dark(#d6edeb, #000000);
-    --fc-color-bg-subtle: light-dark(#d6edeb, #061211);
-    --fc-color-bg-muted: light-dark(#c3dad8, #1c2928);
+    --fc-color-bg-canvas: light-dark(#edfefd, #000909);
+    --fc-color-bg-surface: light-dark(#ffffff, #001513);
+    --fc-color-bg-raised: light-dark(#ffffff, #092d2b);
+    --fc-color-bg-overlay: light-dark(#ffffff, #001513);
+    --fc-color-bg-sunken: light-dark(#c7f2ee, #000000);
+    --fc-color-bg-subtle: light-dark(#c7f2ee, #001513);
+    --fc-color-bg-muted: light-dark(#b3dedb, #092d2b);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -1195,13 +1195,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="ember"] {
-    --fc-color-bg-canvas: light-dark(#fdf9f7, #0b0402);
-    --fc-color-bg-surface: light-dark(#ffffff, #160d09);
-    --fc-color-bg-raised: light-dark(#ffffff, #2e241f);
-    --fc-color-bg-overlay: light-dark(#ffffff, #160d09);
-    --fc-color-bg-sunken: light-dark(#f7e3db, #000000);
-    --fc-color-bg-subtle: light-dark(#f7e3db, #160d09);
-    --fc-color-bg-muted: light-dark(#e3d0c7, #2e241f);
+    --fc-color-bg-canvas: light-dark(#fff7f0, #110200);
+    --fc-color-bg-surface: light-dark(#ffffff, #1d0902);
+    --fc-color-bg-raised: light-dark(#ffffff, #372016);
+    --fc-color-bg-overlay: light-dark(#ffffff, #1d0902);
+    --fc-color-bg-sunken: light-dark(#ffdfd0, #000000);
+    --fc-color-bg-subtle: light-dark(#ffdfd0, #1d0902);
+    --fc-color-bg-muted: light-dark(#efccbc, #372016);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -1264,13 +1264,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="rose"] {
-    --fc-color-bg-canvas: light-dark(#fdf9fa, #0a0406);
-    --fc-color-bg-surface: light-dark(#ffffff, #160c10);
-    --fc-color-bg-raised: light-dark(#ffffff, #2e2328);
-    --fc-color-bg-overlay: light-dark(#ffffff, #160c10);
-    --fc-color-bg-sunken: light-dark(#f6e2ea, #000000);
-    --fc-color-bg-subtle: light-dark(#f6e2ea, #160c10);
-    --fc-color-bg-muted: light-dark(#e2ced6, #2e2328);
+    --fc-color-bg-canvas: light-dark(#fff5fc, #100107);
+    --fc-color-bg-surface: light-dark(#ffffff, #1c0712);
+    --fc-color-bg-raised: light-dark(#ffffff, #351e29);
+    --fc-color-bg-overlay: light-dark(#ffffff, #1c0712);
+    --fc-color-bg-sunken: light-dark(#ffdcec, #000000);
+    --fc-color-bg-subtle: light-dark(#ffdcec, #1c0712);
+    --fc-color-bg-muted: light-dark(#ecc9d8, #351e29);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -1333,13 +1333,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="amber"] {
-    --fc-color-bg-canvas: light-dark(#fcfaf6, #080501);
-    --fc-color-bg-surface: light-dark(#ffffff, #130f07);
-    --fc-color-bg-raised: light-dark(#ffffff, #2a261c);
-    --fc-color-bg-overlay: light-dark(#ffffff, #130f07);
-    --fc-color-bg-sunken: light-dark(#efe7d6, #000000);
-    --fc-color-bg-subtle: light-dark(#efe7d6, #130f07);
-    --fc-color-bg-muted: light-dark(#dcd3c2, #2a261c);
+    --fc-color-bg-canvas: light-dark(#fffaed, #0c0400);
+    --fc-color-bg-surface: light-dark(#ffffff, #170e00);
+    --fc-color-bg-raised: light-dark(#ffffff, #2f250e);
+    --fc-color-bg-overlay: light-dark(#ffffff, #170e00);
+    --fc-color-bg-sunken: light-dark(#f6e6c7, #000000);
+    --fc-color-bg-subtle: light-dark(#f6e6c7, #170e00);
+    --fc-color-bg-muted: light-dark(#e2d3b3, #2f250e);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
@@ -1402,13 +1402,13 @@
     --fc-color-focus-ring-offset: light-dark(#ffffff, #050608);
   }
   [data-fc-palette="helix"] {
-    --fc-color-bg-canvas: light-dark(#f9fafe, #05050c);
-    --fc-color-bg-surface: light-dark(#ffffff, #0e0f17);
-    --fc-color-bg-raised: light-dark(#ffffff, #24262f);
-    --fc-color-bg-overlay: light-dark(#ffffff, #0e0f17);
-    --fc-color-bg-sunken: light-dark(#e4e6f9, #000000);
+    --fc-color-bg-canvas: light-dark(#f7f9ff, #040414);
+    --fc-color-bg-surface: light-dark(#ffffff, #0c0d20);
+    --fc-color-bg-raised: light-dark(#ffffff, #23243a);
+    --fc-color-bg-overlay: light-dark(#ffffff, #0c0d20);
+    --fc-color-bg-sunken: light-dark(#e1e5ff, #000000);
     --fc-color-bg-subtle: light-dark(#f5fcfa, #0e0f13);
-    --fc-color-bg-muted: light-dark(#d0d3e5, #24262f);
+    --fc-color-bg-muted: light-dark(#ced2f2, #23243a);
     --fc-color-subtle-hover-bg: light-dark(#b7bbc1, #3a3d44);
     --fc-color-bg-thumb: light-dark(#ffffff, #f9fafb);
     --fc-color-bg-inverse: light-dark(#0e0f13, #ffffff);
