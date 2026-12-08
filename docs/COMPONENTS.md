@@ -1028,6 +1028,8 @@ bars and its side panes from these and writes no layout CSS of its own.
 
 ```rust
 #[component] fn AppFrame(#[props(default)] block_size: Option<String>,   // --fc-app-block-size, when embedded
+    #[props(default)] onkeydown: Option<EventHandler<KeyboardEvent>>,     // window-wide shortcuts
+    #[props(default)] onmounted: Option<EventHandler<MountedEvent>>,
     children: Element) -> Element;                                        // .fc-app: NavSidebar, then AppMain
 #[component] fn AppMain(children: Element) -> Element;                    // __main: banners, then AppView or a Page
 #[component] fn AppView(#[props(default = HtmlTag::Main)] tag: HtmlTag,   // __view: the document's <main>

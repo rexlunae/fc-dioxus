@@ -43,6 +43,12 @@ pub fn AppFrame(
     /// shorter than the viewport, such as a panel or a demo.
     #[props(default)]
     block_size: Option<String>,
+    /// Keys nothing inside handled, for shortcuts that work anywhere in the window.
+    /// Give the frame `tabindex: "-1"` and focus it once mounted, so keys reach it
+    /// before the user has focused a control.
+    #[props(default)]
+    onkeydown: Option<EventHandler<KeyboardEvent>>,
+    #[props(default)] onmounted: Option<EventHandler<MountedEvent>>,
     #[props(default)] class: Option<String>,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
     children: Element,
@@ -57,7 +63,12 @@ pub fn AppFrame(
     }
     rsx! {
         {stylesheet()}
-        div { ..attributes, {children} }
+        div {
+            onkeydown: move |event| if let Some(onkeydown) = onkeydown { onkeydown.call(event); },
+            onmounted: move |event| if let Some(onmounted) = onmounted { onmounted.call(event); },
+            ..attributes,
+            {children}
+        }
     }
 }
 
