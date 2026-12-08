@@ -883,7 +883,9 @@ as a chat app's conversations: each row is one short line, and its text takes th
 the list is given, so put a dense list in a container with a width of its own (a pane).
 A headline that may not fit its line is `headline_clipped` (`Clipped::lines(text, 1)`): the
 row ends it in an ellipsis and the action carries `data-fc-truncated` and the full text as
-its `title`, so hovering anywhere on the row shows it. When the leading content
+its `title`, so hovering anywhere on the row shows it; with keyboard focus the row grows
+to show it whole. Any dense headline can be cut (a narrow pane, enlarged text), so give
+every dense row a `headline_clipped`. When the leading content
 stands for something, such as a state drawn as an icon, `leading_label` says it in
 visually hidden text inside the action, after the headline, so it is part of the row's
 name while the icon stays hidden.

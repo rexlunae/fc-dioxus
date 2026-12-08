@@ -75,9 +75,11 @@ pub enum ListAction {
 #[component]
 pub fn ListItem(
     #[props(default)] headline: Option<Element>,
-    /// A headline the CSS cuts to one line, as a [`List`] that is `dense` does. The
-    /// cut is declared and the full text kept in `title` on the row's action, which
-    /// the pointer is over anywhere in the row. Used instead of `headline`.
+    /// A headline the CSS cuts to one line, as a [`List`] that is `dense` does; any
+    /// dense headline can be cut, so give every dense row one. The cut is declared
+    /// and the full text kept in `title` on the row's action, which the pointer is
+    /// over anywhere in the row; with keyboard focus the row shows it whole. Used
+    /// instead of `headline`.
     #[props(default)]
     headline_clipped: Option<Clipped>,
     #[props(default)] overline: Option<Element>,

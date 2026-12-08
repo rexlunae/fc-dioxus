@@ -323,6 +323,29 @@ test("checkboxes, radios, switches, and list rows keep native behaviour", async 
   assert.equal(await evaluate("document.querySelector('#list a[aria-disabled=true]').hasAttribute('href')"), false, "an unavailable link has no destination");
 });
 
+test("a dense row's cut headline keeps its full text and shows it whole with keyboard focus", async () => {
+  await load("fixtures=false&theme=light", 320);
+  const links = "[...document.querySelectorAll('#list .fc-list--dense .fc-list__action')]";
+  const measure = `(() => { const link = ${links}[1]; const row = link.closest('.fc-list__item');
+    return { focused: document.activeElement === link, cut: link.scrollWidth > link.clientWidth + 1, title: link.title,
+      contained: link.getBoundingClientRect().bottom <= row.getBoundingClientRect().bottom + 0.5, height: row.getBoundingClientRect().height,
+      undeclared: ${links}.filter(l => !l.title || l.dataset.fcTruncated !== 'true').length,
+      width: row.getBoundingClientRect().width, overflow: document.documentElement.scrollWidth > innerWidth }; })()`;
+  await evaluate(`${links}[1].scrollIntoView({ block: 'center' }), ${links}[0].focus()`);
+  const before = await evaluate(measure);
+  assert.equal(before.cut, true, "the long headline is cut at 320px");
+  assert.ok(before.title.startsWith("A conversation whose title"), "the full text is the link's title");
+  assert.equal(before.undeclared, 0, "every dense headline declares its cut and full text");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  await until(`document.activeElement === ${links}[1]`);
+  const after = await evaluate(measure);
+  assert.equal(after.cut, false, "with keyboard focus the row shows its headline whole");
+  assert.equal(after.contained, true, "the row grows to hold it");
+  assert.ok(after.height > before.height, `row ${before.height}px -> ${after.height}px`);
+  assert.equal(after.width, before.width, "the row keeps its width");
+  assert.equal(after.overflow, before.overflow, "showing the headline widens nothing");
+});
+
 test("fields wire labels, descriptions, and errors, and the summary takes focus", async () => {
   await load("fixtures=false&theme=light", 1200);
   assert.ok(await evaluate("[...document.querySelectorAll('#field label[for]')].every(l => document.getElementById(l.htmlFor)?.matches('input, textarea, select'))"), "every field label targets its control");

@@ -40,12 +40,12 @@ pub fn States() -> Element {
             p { id: "{reason}", "Billing is managed by your organization's administrator." }
             // Dense: one line per row. The state each icon draws is named in words.
             List { dense: true,
-                ListItem { headline: rsx! { "Plan the release" }, action: ListAction::Link("#plan".into()),
+                ListItem { headline_clipped: Clipped::lines("Plan the release", 1), action: ListAction::Link("#plan".into()),
                     leading: rsx! { Badge { tone: BadgeTone::Warning, "!" } }, leading_label: needs_you.clone() }
                 ListItem { headline_clipped: Clipped::lines("A conversation whose title is long enough to be cut at the end of its one line", 1),
                     action: ListAction::Link("#long".into()), current: true,
                     leading: rsx! { Badge { tone: BadgeTone::Success, "✓" } }, leading_label: finished.clone() }
-                ListItem { headline: rsx! { "Archived" }, action: ListAction::Link("#archived".into()),
+                ListItem { headline_clipped: Clipped::lines("Archived", 1), action: ListAction::Link("#archived".into()),
                     availability: Availability::Disabled, leading: rsx! { "•" }, leading_label: unavailable.clone() }
             }
             List {
