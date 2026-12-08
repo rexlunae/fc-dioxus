@@ -8,12 +8,19 @@ use crate::{
     theme::use_stylesheets,
 };
 const BEM: Bem = Bem::new("fc-list");
+const HIDDEN: Bem = Bem::new("fc-u-visually-hidden");
 fc_modifier! { enum ListRule for BEM { Plain => None, Divided => "divided" } }
+fc_modifier! { enum ListDensity for BEM { Comfortable => None, Dense => "dense" } }
 
 /// A native list of [`ListItem`]s.
 #[component]
 pub fn List(
     #[props(default)] divided: bool,
+    /// One short line of small text per row, for a list beside other content that
+    /// should show many entries at once. Its rows take the width the list is given, so
+    /// put a dense list in a container with a width of its own, such as a pane.
+    #[props(default)]
+    dense: bool,
     /// Render `<ol>`, when the order is itself information.
     #[props(default)]
     ordered: bool,
@@ -30,6 +37,14 @@ pub fn List(
                     ListRule::Divided
                 } else {
                     ListRule::Plain
+                },
+            )
+            .with_modifier(
+                BEM,
+                if dense {
+                    ListDensity::Dense
+                } else {
+                    ListDensity::Comfortable
                 },
             )
             .extend(class.as_deref()),
@@ -59,7 +74,12 @@ pub enum ListAction {
 /// One row of a [`List`].
 #[component]
 pub fn ListItem(
-    headline: Element,
+    #[props(default)] headline: Option<Element>,
+    /// A headline the CSS cuts to one line, as a [`List`] that is `dense` does. The
+    /// cut is declared and the full text kept in `title` on the row's action, which
+    /// the pointer is over anywhere in the row. Used instead of `headline`.
+    #[props(default)]
+    headline_clipped: Option<Clipped>,
     #[props(default)] overline: Option<Element>,
     #[props(default)] supporting: Option<Element>,
     /// Supporting text the CSS clamps; truncation is declared and the full text kept
@@ -69,6 +89,10 @@ pub fn ListItem(
     /// Decorative leading content: an avatar, an icon. Hidden from assistive technology.
     #[props(default)]
     leading: Option<Element>,
+    /// What `leading` shows, when it means something, such as a state drawn as an
+    /// icon. Read after the headline, as part of the row's name.
+    #[props(default)]
+    leading_label: Option<AccessibleName>,
     #[props(default)] trailing: Option<Element>,
     /// Hide `trailing` from assistive technology, e.g. a chevron.
     #[props(default)]
@@ -87,13 +111,33 @@ pub fn ListItem(
         .to_string();
     let blocked = availability != Availability::Enabled;
     // Links have no disabled attribute, so both kinds of unavailability are ARIA there.
-    let link_state = match &availability {
+    let mut link_state = match &availability {
         Availability::Disabled => {
             crate::spread![Attribute::new("aria-disabled", "true", None, false)]
         }
         state => availability_attributes(state),
     };
-    let button_state = availability_attributes(&availability);
+    let mut button_state = availability_attributes(&availability);
+    let mut clipped = Spread::default();
+    if let Some(text) = &headline_clipped {
+        let attributes = clipped_attributes(text);
+        link_state.extend(attributes.clone());
+        button_state.extend(attributes.clone());
+        clipped = attributes;
+    }
+    let headline = match headline_clipped {
+        Some(text) => {
+            let shown = text.shown();
+            rsx! { "{shown}" }
+        }
+        None => rsx! { {headline} },
+    };
+    // The leading content is hidden, so what it means is said in words inside the
+    // headline, which is what names a linked or button row.
+    let headline = rsx! {
+        {headline}
+        if let Some(label) = &leading_label { span { class: HIDDEN.block(), ", {label}" } }
+    };
     let headline = match action.clone() {
         ListAction::Link(href) => {
             let link = crate::core::link::use_link((!blocked).then_some(href));
@@ -109,7 +153,7 @@ pub fn ListItem(
                 onclick: move |_| if !blocked { onclick.call(()); }, ..button_state, {headline} }
         },
         ListAction::None | ListAction::Label => {
-            rsx! { span { class: BEM.element("headline"), {headline} } }
+            rsx! { span { class: BEM.element("headline"), ..clipped, {headline} } }
         }
     };
     let supporting = match (supporting_clipped, supporting) {
