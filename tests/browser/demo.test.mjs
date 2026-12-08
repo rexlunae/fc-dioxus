@@ -455,6 +455,41 @@ for (const dir of ["ltr", "rtl"]) {
   });
 }
 
+test("a list pane across the top of a narrow frame shows its list and scrolls to the end of it", async () => {
+  await load("fixtures=false&theme=light", 320);
+  const pane = "document.querySelector('#app .fc-pane--fixed')";
+  await evaluate(`${pane}.closest('.fc-app').scrollIntoView({ block: 'center' })`);
+  await settle();
+  const measure = `(() => {
+    const pane = ${pane}, frame = pane.closest('.fc-app');
+    const box = e => e.getBoundingClientRect();
+    const links = [...pane.querySelectorAll('.fc-pane__body a')];
+    const first = box(links[0]), last = box(links.at(-1)), own = box(pane);
+    return {
+      links: links.length, pane: own.height, frame: box(frame).height,
+      main: box(pane.parentElement.querySelector('.fc-app__main')).height,
+      body: box(pane.querySelector('.fc-pane__body')).height, list: last.bottom - first.top,
+      firstShows: first.top < own.bottom - 4 && first.bottom > own.top,
+      lastShows: last.top >= own.top - 1 && last.bottom <= own.bottom + 1,
+      scrolls: pane.scrollHeight > pane.clientHeight,
+    };
+  })()`;
+  const before = await evaluate(measure);
+  assert.ok(before.links >= 3, "the pane has a list");
+  assert.ok(before.pane <= before.frame * 0.4 + 1, `the pane keeps to its share: ${before.pane} of ${before.frame}`);
+  assert.ok(before.main >= before.frame * 0.5, `the main column stays: ${before.main} of ${before.frame}`);
+  assert.ok(before.body >= before.list, `the body is as tall as its list, not a strip: ${before.body} for ${before.list}`);
+  assert.equal(before.firstShows, true, "the first entry shows before any scrolling");
+  if (before.scrolls) {
+    await evaluate(`${pane}.scrollTop = ${pane}.scrollHeight`);
+    await settle();
+    assert.equal((await evaluate(measure)).lastShows, true, "scrolling the pane reaches the last entry");
+    await evaluate(`${pane}.scrollTop = 0`);
+  } else {
+    assert.equal(before.lastShows, true, "a pane that does not scroll shows its whole list");
+  }
+});
+
 test("a disclosure opens and closes in one click or key, whichever state it started in", async () => {
   await load("fixtures=false&theme=light", 1200);
   const sections = "[...document.querySelectorAll('#disclosure .fc-disclosure')]";
