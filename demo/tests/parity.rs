@@ -306,6 +306,11 @@ const CASES: &[Case] = &[
         || rsx! { fc_demo::examples::pagination::States {} },
     ),
     (
+        "steps",
+        &["fc-steps"],
+        || rsx! { fc_demo::examples::steps::States {} },
+    ),
+    (
         "search",
         &["fc-search"],
         || rsx! { fc_demo::examples::search::States {} },

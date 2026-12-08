@@ -257,6 +257,11 @@ pub const COMPONENTS_SPLITTER_CSS: Asset = asset!(
     "/assets/components/splitter.css",
     AssetOptions::css().with_minify(false)
 );
+/// Upstream's components/steps.css stylesheet.
+pub const COMPONENTS_STEPS_CSS: Asset = asset!(
+    "/assets/components/steps.css",
+    AssetOptions::css().with_minify(false)
+);
 /// Upstream's components/suggestion.css stylesheet.
 pub const COMPONENTS_SUGGESTION_CSS: Asset = asset!(
     "/assets/components/suggestion.css",

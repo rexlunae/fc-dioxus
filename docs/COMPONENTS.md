@@ -366,6 +366,7 @@ Shared types (`Availability`, `Lifecycle`, `MessageRole`, `Tone`, `Orientation`,
 | `tabs.css` | `tabs` | `Tabs`, `Tab`, `TabPanel` |
 | `breadcrumb.css` | `breadcrumb` | `Breadcrumb`, `Crumb` |
 | `pagination.css` | `pagination` | `Pagination` |
+| `steps.css` | `steps` | `Steps`, `Step`, `StepState`, `StepAction` |
 | `menu.css` | `menu` | `Menu`, `MenuItem`, `MenuCheckItem`, `MenuGroup`, `MenuSeparator`, `SubMenu`, `ContextMenu`, `MenuButton` |
 | `alert.css` | `alert` | `Alert` |
 | `toast.css` | `toast` | `Toaster`, `use_toaster()` |
@@ -1153,6 +1154,29 @@ The last `Crumb` (or the one without `href`) gets `aria-current="page"`.
 
 Gaps (`__gap`) are computed by one pure function, `behavior::pagination::window`, which is
 unit-tested for every small `pages` value. Exactly one of `href` or `onchange` is used.
+
+### Steps (`steps.css`)
+
+```rust
+#[component] fn Steps(label: AccessibleName, #[props(default)] vertical: bool,
+    children: Element) -> Element;                        // ol.fc-steps (--vertical)
+#[component] fn Step(#[props(default)] state: StepState,  // Upcoming, Complete, Failed
+    #[props(default)] current: bool,                      // aria-current="step"
+    #[props(default)] action: StepAction,                 // None, Link(href), Button(handler)
+    #[props(default)] availability: Availability,
+    #[props(default)] hint: Option<Element>,              // __hint under the label
+    #[props(default = "Completed")] complete_word: String,
+    #[props(default = "Needs attention")] failed_word: String,
+    children: Element) -> Element;                        // the label
+```
+
+Where someone is in a task that has an order. Each marker counts with the list, so
+adding a step renumbers the rest. `Complete` and `Failed` set `data-fc-state` (`complete`,
+`error`); `current` is separate, so a finished step opened again is both. The marker is
+decorative, so a complete or failed step reads its word ("Completed: ", "Needs attention: ")
+as visually hidden text before its label. A step with an action can be returned to; give
+`StepAction::None` to a step that cannot. Below 32rem a row keeps every marker and only
+the current step's words on screen.
 
 ### Menu and context menu (`menu.css`)
 
