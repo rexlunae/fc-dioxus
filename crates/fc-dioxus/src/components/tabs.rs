@@ -195,18 +195,35 @@ pub fn Tab(
 }
 
 /// The content for one tab. Rendered only while its tab is selected.
+///
+/// With `keep_mounted`, a panel that has been shown stays in the document, `hidden`,
+/// while another tab is selected, so a field in it keeps what was typed. A panel nobody
+/// has opened is still not built.
 #[component]
-pub fn TabPanel(value: String, children: Element) -> Element {
+pub fn TabPanel(
+    value: String,
+    /// Keep the panel's content once it has been shown.
+    #[props(default)]
+    keep_mounted: bool,
+    children: Element,
+) -> Element {
+    let mut visited = use_hook(|| CopyValue::new(false));
     let Some(context) = try_consume_context::<TabsContext>() else {
         return rsx! {};
     };
-    if context.current().as_deref() != Some(value.as_str()) {
+    let current = context.current().as_deref() == Some(value.as_str());
+    if current && !visited() {
+        visited.set(true);
+    }
+    let kept = keep_mounted && visited();
+    if !(current || kept) {
         return rsx! {};
     }
     let base = context.base.read().clone();
     let tab = tab_id(&base, &value);
     rsx! {
         div { class: BEM.element("panel"), role: "tabpanel", id: "{tab}-panel", aria_labelledby: "{tab}", tabindex: "0",
+            hidden: (!current).then_some(true),
             {children}
         }
     }

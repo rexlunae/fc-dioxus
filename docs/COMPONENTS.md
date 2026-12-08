@@ -172,7 +172,8 @@ Current action/surface APIs refine the proposals below:
   roster in render order and focus moves through their `MountedData`, so it works on
   every renderer with a DOM. `use_direction()` reads the nearest `FutureCss` direction.
 - `Tabs` takes its `Tab`s in `tabs` and `TabPanel`s as children, paired by value; only
-  the selected panel renders. `Activation::Manual` moves focus without selecting. Give
+  the selected panel renders, and a `keep_mounted` panel stays hidden once shown.
+  `Activation::Manual` moves focus without selecting. Give
   `default_value` for server rendering; otherwise the first enabled tab is chosen once
   the tabs have rendered. Unavailable tabs are skipped by the arrows.
 - `Toolbar` is one tab stop. `ToolbarItem`s rove with the arrows; natively disabled
@@ -892,12 +893,15 @@ Horizontal renders `<hr>`; vertical renders `role=separator aria-orientation=ver
 ```rust
 #[component] fn Disclosure(summary: Element, #[props(default)] boxed: bool,
     #[props(default)] hint: Option<Element>,                      // __hint, muted words at the end
-    open: Option<ReadSignal<bool>>, #[props(default)] default_open: bool,
+    #[props(default)] open: bool, ontoggle: Option<EventHandler<()>>,
     onopenchange: Option<EventHandler<bool>>, children: Element) -> Element;
 ```
 
 `<details>`/`<summary>`; works before hydration. `hint` says what a closed section
-holds ("12,480 tokens"), beside the chevron.
+holds ("12,480 tokens"), beside the chevron. The platform opens and closes it. To do
+so from outside as well ("open every section"), keep a signal, pass it as `open` and
+set it from `onopenchange`, which reports the state after every change. The section
+is never rebuilt for it, so a half-filled field inside keeps its text.
 
 ### Dialog and sheets (`dialog.css`)
 
@@ -1094,11 +1098,13 @@ divergence in the CSS library.
     onchange: Option<EventHandler<String>>, children: Element) -> Element;
 #[component] fn Tab(value: String, #[props(default)] count: Option<u32>,   // __count
     #[props(default)] availability: Availability, children: Element) -> Element;
-#[component] fn TabPanel(value: String, children: Element) -> Element;
+#[component] fn TabPanel(value: String, #[props(default)] keep_mounted: bool, children: Element) -> Element;
 ```
 
 Tabs and panels are paired by `value` through context; ids, `aria-controls`, and
-`aria-labelledby` are generated. Inactive panels render `hidden`, keeping their state.
+`aria-labelledby` are generated. Only the selected panel is rendered. A panel with
+`keep_mounted` stays in the document `hidden` once it has been shown, so a field in it
+keeps what was typed while another tab is selected; one nobody has opened is not built.
 
 ### Breadcrumb (`breadcrumb.css`)
 
