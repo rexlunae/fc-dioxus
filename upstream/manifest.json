@@ -1,11 +1,11 @@
 {
   "upstream": {
     "repo": "https://github.com/rexlunae/future-css",
-    "rev": "fea2fca7b9f3e965c3283ce4a923b2770427fc65",
+    "rev": "38489bc09ab2dd8c11eaff1fcb633d0eb89de65d",
     "version": "0.0.0"
   },
   "files": {
-    "crates/fc-dioxus/Cargo.toml": "00af7624614e6ff2554964d4a1e4c27cdaf0ecb07b097d3085fbb635a30302f3",
+    "crates/fc-dioxus/Cargo.toml": "55976389f79c13fdc5181923d95ad92e465c46841639399b9c52dc59c18a199a",
     "crates/fc-dioxus/assets/base.css": "c774828a3d99d8048fb45af0931b6b0082d70d913d2964ad2f88da3dd66ed9a6",
     "crates/fc-dioxus/assets/components/agent-status.css": "02a82668d945c67c3e0b0c17a1f00a95cf51b269e2550e3f31ce46b26efb7238",
     "crates/fc-dioxus/assets/components/alert.css": "86ba085af5a38c69e5c715c68bd4ef90f223bdee12aa7c63721628172ed8d9b6",
@@ -82,8 +82,8 @@
     "crates/fc-dioxus/assets/utilities.css": "2666b0ba3d0f8cd6e8014d83b187105fc35c39220e24833357404ca610f341b7",
     "crates/fc-dioxus/assets/wide-gamut.css": "abdf0f6e8858fa3eddccd6728bfe56e901d27e121b0afb506bf1b65a17917192",
     "upstream/tokens.json": "a70bc35da1e29f785badf9f01866d6c4797e7f4052adcc0c125a05f65129233e",
-    "upstream/icons.json": "a175708a55b6740ae08fd61c07b62bae4ddf198ae3c237aed2996886a091c373",
-    "upstream/fixtures.html": "c80daf2876f997578a5b24d250219883847209f6f5f5eb73f097a4ad1e95ea1a",
+    "upstream/icons.json": "993b8270af22ccc0f2a794c8fab0f84b12a54b736fc5772e175403b7aca3dc1a",
+    "upstream/fixtures.html": "8aaed5eca81614c4414ff0be2b5243fa1049ad93bf2c1bbc1d166e008b6e4ddb",
     "upstream/theme-presets.ts": "ce6f2e81d06cf5c9bcd6030e3e82aca5ad8aad082a8248feadfd2cf996f202c9",
     "upstream/webview.ts": "2b1d1b9e3dddc30e37222d76d5bb3b983916069ee190d0fa0e7dae7fb0f622a1",
     "upstream/LICENSE": "28253dc5801e1215701f7ea59022130473e7ebf1fb4d6ffa0b2b62ab68380050",
@@ -92,7 +92,7 @@
     "crates/fc-dioxus/assets/js/urls.js": "5880e7db39a9677fd50ce3d5a0abc12ecdd406253e083a29af5c0e46352ef078",
     "crates/fc-dioxus/assets/js/toolbar.js": "e24c286e1c294619f9b5d77551f8dcc7205c0c41ef043df2d6cc281b795ff0fd",
     "crates/fc-tokens/src/generated.rs": "b0042637e94c3c094dfdd7032f1b1e2384e1d56086b614cc804c1825ff0c043d",
-    "crates/fc-dioxus/src/core/icons.rs": "efebdc7307b5658bb49f0deab85a58e9112fd66920e0a4da9f00ca8433a007e0",
+    "crates/fc-dioxus/src/core/icons.rs": "7e87743805c96e440052d65864a0b1ef882d7af181040bb5733e5ce7b51028d0",
     "crates/fc-dioxus/src/core/assets.rs": "e8d03ebbd355a89e26560a89065e263666a1e3910da3af7983f35d18306e2096"
   }
 }
