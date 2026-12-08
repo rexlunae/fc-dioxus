@@ -118,6 +118,8 @@ pub const COMPONENTS: &[(&str, &str)] = &[
     ("Navbar", "navbar"),
     ("NavbarItem", "navbar"),
     ("Pagination", "pagination"),
+    ("Steps", "steps"),
+    ("Step", "steps"),
     ("Search", "search"),
     ("SearchView", "search"),
     ("Dialog", "dialog"),
@@ -364,6 +366,12 @@ pub const COMPONENT_EXAMPLES: &[Example] = &[
         title: "Pagination",
         render: || rsx! { examples::pagination::States {} },
         source: include_str!("examples/pagination/states.rs"),
+    },
+    Example {
+        id: "steps",
+        title: "Steps",
+        render: || rsx! { examples::steps::States {} },
+        source: include_str!("examples/steps/states.rs"),
     },
     Example {
         id: "search",
