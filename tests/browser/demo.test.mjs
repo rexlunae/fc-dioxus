@@ -534,6 +534,9 @@ test("a destination in a drawer that is not a link closes it, through use_nav_di
   const frame = "document.querySelector('#app a[aria-label=\"Synced\"]').closest('.fc-app')";
   const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
   await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
+  await settle();
+  const fits = `(() => { const nav = ${frame}.querySelector('.fc-nav').getBoundingClientRect(); const status = ${frame}.querySelector('a[aria-label="Synced"]'); const box = status.getBoundingClientRect(); return box.width > 0 && box.left >= nav.left - .5 && box.right <= nav.right + .5 && status.scrollWidth <= status.clientWidth + 1; })()`;
+  assert.equal(await evaluate(fits), true, "the status fits the rail, unclipped");
   await evaluate(`${toggle}.click()`);
   await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
   await settle();

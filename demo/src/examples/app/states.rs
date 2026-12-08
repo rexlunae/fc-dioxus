@@ -7,9 +7,10 @@ use fc_dioxus::prelude::*;
 fn SyncStatus() -> Element {
     let dismiss = use_nav_dismiss();
     rsx! {
-        LinkButton { href: "#app", size: ButtonSize::Sm, variant: ButtonVariant::Ghost, aria_label: "Synced",
+        // The dot alone says it, so the status fits the rail too; its name says it in words.
+        LinkButton { href: "#app", size: ButtonSize::Sm, variant: ButtonVariant::Ghost, aria_label: "Synced", title: "Synced",
             onclick: move |_| dismiss(()),
-            Badge { tone: BadgeTone::Success, dot: true, "Synced" }
+            Badge { tone: BadgeTone::Success, dot: true }
         }
     }
 }
