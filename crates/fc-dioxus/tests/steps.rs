@@ -19,7 +19,7 @@ fn each_state_is_marked_and_said_in_words() {
     }
     let html = render(app);
     assert!(
-        html.contains("<ol aria-label=\"Import settings\" class=\"fc-steps\">"),
+        html.contains("<ol role=\"list\" aria-label=\"Import settings\" class=\"fc-steps\">"),
         "{html}"
     );
     let steps: Vec<&str> = html.split("<li ").skip(1).collect();

@@ -46,6 +46,12 @@ pub fn States() -> Element {
             }
         }
         // Below 32rem of room, a row keeps every marker and only the current step's words.
+        Steps { label: name!("Connect a provider, last step"),
+            Step { state: StepState::Complete, action: back.clone(), "Choose a provider" }
+            Step { state: StepState::Complete, action: back.clone(), "Sign in" }
+            Step { state: StepState::Complete, action: back.clone(), "Choose models" }
+            Step { current: true, hint: rsx! { "Then you are done" }, "Send your first conversation" }
+        }
         Steps { label: name!("Connect a provider, narrow"),
             Step { state: StepState::Complete, action: back.clone(), hint: rsx! { "Anthropic" }, "Choose a provider" }
             Step { state: StepState::Complete, action: back, "Sign in" }

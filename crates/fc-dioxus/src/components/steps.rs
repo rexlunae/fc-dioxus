@@ -18,7 +18,8 @@ pub fn Steps(
     /// Names the task, such as "Connect a provider".
     label: AccessibleName,
     /// Stack the steps in a column, for a rail beside the task. A row narrower than
-    /// 32rem keeps every marker but only the current step's words on screen.
+    /// 32rem keeps every marker but only the current step's words on screen (with no
+    /// current step, those of a failed step), so a row should mark its current step.
     #[props(default)]
     vertical: bool,
     #[props(default)] class: Option<String>,
@@ -35,11 +36,12 @@ pub fn Steps(
         ClassList::new(BEM.block())
             .with_modifier(BEM, layout)
             .extend(class.as_deref()),
-        &["aria-label"],
+        &["aria-label", "role"],
     );
+    // role="list": Safari drops the role of a list whose markers are removed.
     rsx! {
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_STEPS_CSS } }
-        ol { aria_label: label.to_string(), ..attributes, {children} }
+        ol { role: "list", aria_label: label.to_string(), ..attributes, {children} }
     }
 }
 

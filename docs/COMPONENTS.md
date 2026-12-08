@@ -1176,7 +1176,8 @@ adding a step renumbers the rest. `Complete` and `Failed` set `data-fc-state` (`
 decorative, so a complete or failed step reads its word ("Completed: ", "Needs attention: ")
 as visually hidden text before its label. A step with an action can be returned to; give
 `StepAction::None` to a step that cannot. Below 32rem a row keeps every marker and only
-the current step's words on screen.
+the current step's words on screen (with no current step, a failed step's). The list
+carries `role="list"`, which Safari drops from a list whose markers are removed.
 
 ### Menu and context menu (`menu.css`)
 
