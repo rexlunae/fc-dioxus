@@ -12,6 +12,13 @@ pub fn States() -> Element {
     let Ok(delete) = AccessibleName::try_from("Delete draft") else {
         return rsx! {};
     };
+    let (Ok(needs_you), Ok(finished), Ok(unavailable)) = (
+        AccessibleName::try_from("needs you"),
+        AccessibleName::try_from("finished"),
+        AccessibleName::try_from("unavailable"),
+    ) else {
+        return rsx! {};
+    };
     rsx! {
         div { class: STACK.block(),
             List { divided: true,
@@ -31,6 +38,16 @@ pub fn States() -> Element {
                     action: ListAction::Link("#billing".into()), availability: Availability::Unavailable { reason: reason.clone() } }
             }
             p { id: "{reason}", "Billing is managed by your organization's administrator." }
+            // Dense: one line per row. The state each icon draws is named in words.
+            List { dense: true,
+                ListItem { headline_clipped: Clipped::lines("Plan the release", 1), action: ListAction::Link("#plan".into()),
+                    leading: rsx! { Badge { tone: BadgeTone::Warning, "!" } }, leading_label: needs_you.clone() }
+                ListItem { headline_clipped: Clipped::lines("A conversation whose title is long enough to be cut at the end of its one line", 1),
+                    action: ListAction::Link("#long".into()), current: true,
+                    leading: rsx! { Badge { tone: BadgeTone::Success, "✓" } }, leading_label: finished.clone() }
+                ListItem { headline_clipped: Clipped::lines("Archived", 1), action: ListAction::Link("#archived".into()),
+                    availability: Availability::Disabled, leading: rsx! { "•" }, leading_label: unavailable.clone() }
+            }
             List {
                 // The row's <label> names each control, so the controls take no name of their own.
                 ListItem { headline: rsx! { "Web search" }, supporting: rsx! { "Let the assistant search the web" }, action: ListAction::Label,

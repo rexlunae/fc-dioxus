@@ -112,6 +112,11 @@ fn tree_within(document: &Document, index: usize, hidden: bool) -> Option<Tree> 
     attrs.remove("aria-controls");
     // multiselect.ts marks each option's state as it syncs.
     attrs.remove("data-fc-selected");
+    // A dense headline's cut is measured in the browser, by list.ts upstream and by
+    // ListItem here, so the static reference's guess is not structure.
+    if node.has_class("fc-list__headline") {
+        attrs.remove("data-fc-truncated");
+    }
     if attrs.get("role").map(String::as_str) == Some("tabpanel") {
         attrs.remove("aria-labelledby");
     }

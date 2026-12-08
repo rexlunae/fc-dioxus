@@ -186,6 +186,26 @@ impl DomBridge {
             None => Err(DomError::Unsupported),
         }
     }
+    /// Whether the node's text is cut by its box right now, to the fraction of a pixel,
+    /// the way upstream's `list.ts` measures a dense headline.
+    /// # Errors
+    /// Returns a host error when the target or API is unavailable.
+    pub async fn cut(self, id: &Id) -> Result<bool, DomError> {
+        let eval = document::eval(include_str!("platform.js"));
+        eval.send(("cut", id.as_str(), ""))
+            .map_err(|_| DomError::Unsupported)?;
+        match eval
+            .join::<String>()
+            .await
+            .map_err(|_| DomError::Unsupported)?
+            .as_str()
+        {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            "missing" => Err(DomError::MissingTarget),
+            _ => Err(DomError::Unsupported),
+        }
+    }
     /// Whether the `<details>` around the node, such as its summary, is open. The
     /// `toggle` event does not say on every renderer, so a disclosure asks.
     /// # Errors

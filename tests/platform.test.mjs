@@ -54,3 +54,45 @@ test("a disclosure's state is read from the details around its summary", async (
   assert.equal(await ask("loose"), "missing", "a node outside any details");
   assert.equal(await ask("gone"), "missing");
 });
+
+test("a headline's cut is measured as upstream's dense list binding measures it", async () => {
+  const { isCut } = await import(pathToFileURL(join(checkout(), "src/js/list.ts")));
+  const TEXT = 3;
+  const style = { paddingInlineStart: "4px", paddingInlineEnd: "4px", borderInlineStartWidth: "0px", borderInlineEndWidth: "0px" };
+  const headline = (scroll, client, box, text) => ({
+    scrollWidth: scroll,
+    clientWidth: client,
+    getBoundingClientRect: () => ({ width: box }),
+    childNodes: [{ nodeType: TEXT, width: text }, { nodeType: 1, width: 500 }],
+  });
+  const doc = {
+    nodes: {},
+    getElementById(id) { return this.nodes[id] ?? null; },
+    createRange() {
+      let node;
+      return { selectNodeContents: n => { node = n; }, getBoundingClientRect: () => ({ width: node.width }) };
+    },
+  };
+  const globals = { document: doc, Node: { TEXT_NODE: TEXT }, getComputedStyle: () => style };
+  const previous = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  try {
+    const cases = [
+      ["overflowing by whole pixels", headline(240, 200, 208, 232), true],
+      ["a fraction of a pixel too wide", headline(200, 200, 208.3, 200.6), true],
+      ["fitting with a fraction to spare", headline(200, 200, 208.6, 200.3), false],
+      ["only its hidden label overflowing", headline(200, 200, 208, 120), false],
+    ];
+    for (const [name, node, expected] of cases) {
+      doc.nodes.row = node;
+      assert.equal(isCut(node), expected, `upstream: ${name}`);
+      assert.equal(await bridge({ recv: async () => ["cut", "row", ""] }, doc, {}), String(expected), `bridge: ${name}`);
+    }
+    assert.equal(await bridge({ recv: async () => ["cut", "gone", ""] }, doc, {}), "missing");
+  } finally {
+    for (const [key, descriptor] of Object.entries(previous)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});

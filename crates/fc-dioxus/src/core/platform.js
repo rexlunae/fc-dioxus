@@ -7,6 +7,23 @@ try {
   }
   const node = document.getElementById(data);
   if (!node) return "missing";
+  if (operation === "cut") {
+    // Upstream list.ts: scroll and client widths round to whole pixels, so on a tie
+    // the text's own fractional width is compared with the box's.
+    if (node.scrollWidth > node.clientWidth) return "true";
+    const style = getComputedStyle(node);
+    const box = node.getBoundingClientRect().width
+      - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd)
+      - parseFloat(style.borderInlineStartWidth) - parseFloat(style.borderInlineEndWidth);
+    const range = document.createRange();
+    let width = 0;
+    for (const child of node.childNodes) {
+      if (child.nodeType !== Node.TEXT_NODE) continue;
+      range.selectNodeContents(child);
+      width += range.getBoundingClientRect().width;
+    }
+    return String(width > box + 0.01);
+  }
   if (operation === "disclosed") {
     // The section a summary belongs to: the toggle event does not carry its state on
     // every renderer, so it is read from the element.

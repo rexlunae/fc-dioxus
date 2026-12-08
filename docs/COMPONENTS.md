@@ -861,10 +861,13 @@ tab stop with a meaningful name instead of a clickable `div`.
 
 ```rust
 #[component] fn List(#[props(default)] divided: bool, #[props(default)] ordered: bool,
+    #[props(default)] dense: bool,                        // fc-list--dense: one short line per row
     #[props(default)] selection: ListSelection, children: Element) -> Element;
-#[component] fn ListItem(headline: Element,
+#[component] fn ListItem(#[props(default)] headline: Option<Element>,
+    #[props(default)] headline_clipped: Option<Clipped>,  // instead of headline: cut to one line, full text in the action's title
     #[props(default)] overline: Option<Element>, #[props(default)] supporting: Option<Element>,
     #[props(default)] leading: Option<Element>,           // aria-hidden by default
+    #[props(default)] leading_label: Option<AccessibleName>, // what leading stands for, read after the headline
     #[props(default)] trailing: Option<Element>,
     #[props(default)] action: ListAction,                 // None, Link { href }, Button { onclick }, Label (wraps a control)
     #[props(default)] current: bool,                      // aria-current="page" on links
@@ -874,6 +877,20 @@ tab stop with a meaningful name instead of a clickable `div`.
 
 `ListAction::Label` renders the item as a `<label>` around a trailing `Switch` or
 `Checkbox`, the settings-row pattern in the fixture.
+
+`dense` is for a list beside other content that should show many entries at once, such
+as a chat app's conversations: each row is one short line, and its text takes the width
+the list is given, so put a dense list in a container with a width of its own (a pane).
+A headline that may not fit its line is `headline_clipped` (`Clipped::lines(text, 1)`): the
+row ends it in an ellipsis and the action carries the full text as its `title`, so
+hovering anywhere on the row shows it. `data-fc-truncated` is set only while the text is
+actually cut: the row measures itself when mounted, resized, focused and when its text
+changes; with keyboard focus the row grows
+to show it whole. Any dense headline can be cut (a narrow pane, enlarged text), so give
+every dense row a `headline_clipped`. When the leading content
+stands for something, such as a state drawn as an icon, `leading_label` says it in
+visually hidden text inside the action, after the headline, so it is part of the row's
+name while the icon stays hidden.
 
 ### Divider (`divider.css`)
 

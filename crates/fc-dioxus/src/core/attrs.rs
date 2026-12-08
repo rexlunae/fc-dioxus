@@ -326,7 +326,12 @@ pub(crate) fn clipped_attributes(text: &super::text::Clipped) -> Spread {
 
 /// `data-fc-truncated`, for the element that represents the whole record.
 pub(crate) fn truncated_attribute(text: &super::text::Clipped) -> Spread {
-    if text.is_truncated() {
+    cut_attribute(text.is_truncated())
+}
+
+/// `data-fc-truncated` from a measurement: whether text is cut right now.
+pub(crate) fn cut_attribute(cut: bool) -> Spread {
+    if cut {
         crate::spread![Attribute::new("data-fc-truncated", "true", None, false)]
     } else {
         Spread::default()
