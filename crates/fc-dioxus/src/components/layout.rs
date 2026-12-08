@@ -65,6 +65,19 @@ pub enum HtmlTag {
     Code,
     /// `<pre>`.
     Pre,
+    /// `<h1>`. A heading's rank is its place in the outline; give it a
+    /// [`TypeRole`](crate::prelude::TypeRole) when it should look smaller than its rank.
+    H1,
+    /// `<h2>`.
+    H2,
+    /// `<h3>`.
+    H3,
+    /// `<h4>`.
+    H4,
+    /// `<h5>`.
+    H5,
+    /// `<h6>`.
+    H6,
 }
 
 /// Render `children` in the element `tag` names, with `attributes` spread onto it.
@@ -88,6 +101,12 @@ pub(crate) fn tagged(tag: HtmlTag, attributes: Spread, children: Element) -> Ele
         HtmlTag::Small => rsx! { small { ..attributes, {children} } },
         HtmlTag::Code => rsx! { code { ..attributes, {children} } },
         HtmlTag::Pre => rsx! { pre { ..attributes, {children} } },
+        HtmlTag::H1 => rsx! { h1 { ..attributes, {children} } },
+        HtmlTag::H2 => rsx! { h2 { ..attributes, {children} } },
+        HtmlTag::H3 => rsx! { h3 { ..attributes, {children} } },
+        HtmlTag::H4 => rsx! { h4 { ..attributes, {children} } },
+        HtmlTag::H5 => rsx! { h5 { ..attributes, {children} } },
+        HtmlTag::H6 => rsx! { h6 { ..attributes, {children} } },
     }
 }
 

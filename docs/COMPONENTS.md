@@ -440,7 +440,7 @@ so `theme-picker.css` stays in `coverage-pending.toml` until it lands.
 
 Each primitive renders one element, chosen with `tag: HtmlTag` (`Div` by default; also
 `Span`, `P`, `Section`, `Article`, `Aside`, `Header`, `Footer`, `Main`, `Nav`, `Ul`, `Ol`,
-`Li`, `Strong`, `Em`, `Small`, `Code`, `Pre`), so semantics stay with the author. Every
+`Li`, `Strong`, `Em`, `Small`, `Code`, `Pre`, `H1`…`H6`), so semantics stay with the author. Every
 primitive takes `class`, global attributes and `utilities: Vec<Utility>`. Gap enums
 declare only the steps the CSS defines.
 
@@ -473,6 +473,8 @@ changes appearance only, matching the CSS doc's rule that a type class never cha
 meaning. `TextTone` is `Inherit` (default), `Default`, `Muted`, `Accent` and `Danger`,
 each reading the surface's content context so muted text stays readable on a feature
 card. `overline` is a kicker above a heading or group; write its text in sentence case.
+A heading that should look smaller than its rank keeps the rank as its `tag` and takes
+the look from `type_role`: `Text { tag: HtmlTag::H3, type_role: Some(TypeRole::Label) }`.
 
 ### Utilities (`utilities.css`)
 
