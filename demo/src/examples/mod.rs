@@ -2,6 +2,7 @@
 
 pub mod agent_status;
 pub mod alert;
+pub mod app;
 pub mod approval;
 pub mod avatar;
 pub mod badge;

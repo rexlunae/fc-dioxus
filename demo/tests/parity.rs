@@ -281,6 +281,11 @@ const CASES: &[Case] = &[
         || rsx! { fc_demo::examples::fab::States {} },
     ),
     (
+        "app",
+        &["fc-app"],
+        || rsx! { fc_demo::examples::app::States {} },
+    ),
+    (
         "masthead",
         &["fc-masthead"],
         || rsx! { fc_demo::examples::masthead::States {} },

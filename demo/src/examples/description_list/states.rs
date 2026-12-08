@@ -1,7 +1,7 @@
 use fc_dioxus::prelude::*;
 
 // example:start
-/// Columns with a numeric value, divided rows, and the stacked layout.
+/// Columns with a numeric value, divided rows, the stacked layout, and compact figures.
 #[component]
 pub fn States() -> Element {
     const STACK: Bem = Bem::new("fc-stack");
@@ -19,6 +19,11 @@ pub fn States() -> Element {
             DescriptionList { layout: DlLayout::Stacked,
                 DescriptionItem { term: rsx! { "Region" }, "eu-west-1" }
                 DescriptionItem { term: rsx! { "Created" }, "6 Oct 2026" }
+            }
+            DescriptionList { layout: DlLayout::Compact,
+                DescriptionItem { term: rsx! { "Input" }, numeric: true, "12,480" }
+                DescriptionItem { term: rsx! { "Output" }, numeric: true, "3,116" }
+                DescriptionItem { term: rsx! { "Estimated cost for this conversation" }, numeric: true, "$0.42" }
             }
         }
     }

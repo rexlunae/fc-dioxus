@@ -11,6 +11,7 @@ use crate::{
 const BEM: Bem = Bem::new("fc-nav");
 const LIST: Bem = Bem::new("fc-nav__list");
 fc_modifier! { enum ListDepth for LIST { Top => None, Nested => "nested" } }
+fc_modifier! { enum Density for BEM { Comfortable => None, Compact => "compact" } }
 
 #[derive(Clone, Copy)]
 struct Rail(Signal<bool>);
@@ -33,6 +34,9 @@ pub fn NavSidebar(
     #[props(default)] expanded: Option<ReadSignal<bool>>,
     #[props(default = true)] default_expanded: bool,
     #[props(default)] ontoggle: Option<EventHandler<bool>>,
+    /// Shorter rows and closer sections, for an application with many destinations.
+    #[props(default)]
+    compact: bool,
     #[props(default)] class: Option<String>,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
     children: Element,
@@ -46,7 +50,16 @@ pub fn NavSidebar(
     }
     let attributes = component_attributes(
         attributes,
-        ClassList::new(BEM.block()).extend(class.as_deref()),
+        ClassList::new(BEM.block())
+            .with_modifier(
+                BEM,
+                if compact {
+                    Density::Compact
+                } else {
+                    Density::Comfortable
+                },
+            )
+            .extend(class.as_deref()),
         &["id", "aria-label"],
     );
     let toggle_label = toggle_label.map_or_else(|| "Sidebar".to_owned(), |l| l.to_string());

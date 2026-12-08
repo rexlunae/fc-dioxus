@@ -7,6 +7,10 @@ pub use crate::behavior::{
 };
 pub use crate::{
     components::alert::{Alert, AlertIcon, AlertTone, Dismiss, Urgency},
+    components::app::{
+        AppColumns, AppFrame, AppMain, AppView, Page, PageContent, PageLead, Pane, PaneBody,
+        PaneSide,
+    },
     components::avatar::{Avatar, AvatarGroup, AvatarSize},
     components::badge::{Badge, BadgeTone, Kbd, Tag, TagRemove},
     components::breadcrumb::{Breadcrumb, Crumb},

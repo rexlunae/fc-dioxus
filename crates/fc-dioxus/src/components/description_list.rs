@@ -12,6 +12,9 @@ fc_modifier! {
         Columns => None,
         /// Term above value.
         Stacked => "stacked",
+        /// Each term as wide as its words and values on the end edge: figures in a
+        /// narrow pane.
+        Compact => "compact",
     }
 }
 fc_modifier! { enum DlRule for BEM { Plain => None, Divided => "divided" } }

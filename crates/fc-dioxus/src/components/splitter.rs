@@ -18,6 +18,7 @@ const PANE: Bem = Bem::new("fc-split__pane");
 const BAR: Bem = Bem::new("fc-splitter");
 const RESIZABLE: Bem = Bem::new("fc-resizable");
 fc_modifier! { enum SplitFlow for SPLIT { Row => None, Stacked => "stacked" } }
+fc_modifier! { enum SplitExtent for SPLIT { Content => None, Fill => "fill" } }
 fc_modifier! { enum PaneRole for PANE { Secondary => None, Primary => "primary" } }
 fc_modifier! { enum BarKind for BAR { Between => None, Edge => "edge" } }
 fc_modifier! { enum ResizeAxis for RESIZABLE { Inline => None, Block => "block" } }
@@ -174,6 +175,11 @@ fn separator(
 /// Enter collapses the primary pane to the minimum and restores it. A pane at zero is
 /// `hidden`, so Tab cannot walk into controls nobody can see. Drag with any pointer;
 /// Escape during a drag puts the bar back.
+///
+/// `primary_only` shows the primary pane alone, across the whole split: a panel beside a
+/// transcript or an editor opens and closes with it, and what is in the primary pane is
+/// not built again, so its state and any draft in it stay. A scroll offset is the
+/// browser's: it stays unless the pane grows past its content, as on any resize.
 #[component]
 pub fn Split(
     label: AccessibleName,
@@ -188,6 +194,14 @@ pub fn Split(
     /// The split's block size when stacked, as a CSS length.
     #[props(default)]
     block_size: Option<String>,
+    /// Make the split the whole of its region, such as an application view or a
+    /// filling page body, and take its height.
+    #[props(default)]
+    fill: bool,
+    /// Leave the bar and the secondary pane out and give the primary pane the whole
+    /// split. The size is kept for when the secondary pane comes back.
+    #[props(default)]
+    primary_only: bool,
     #[props(default)] value: Option<ReadSignal<f64>>,
     #[props(default = 50.0)] default_value: f64,
     #[props(default = 0.0)] min: f64,
@@ -225,13 +239,21 @@ pub fn Split(
                     SplitFlow::Row
                 },
             )
+            .with_modifier(
+                SPLIT,
+                if fill {
+                    SplitExtent::Fill
+                } else {
+                    SplitExtent::Content
+                },
+            )
             .extend(class.as_deref()),
         &["style"],
     );
     if let (true, Some(block_size)) = (stacked, &block_size) {
         attributes.push(custom_property(CustomProperty::SplitBlockSize, block_size));
     }
-    let size = current();
+    let size = if primary_only { 100.0 } else { current() };
     let primary_view = rsx! {
         div { class: ClassList::new(PANE.block()).with_modifier(PANE, PaneRole::Primary).to_string(), id: "{pane}",
             hidden: (size <= 0.0).then_some(true),
@@ -255,10 +277,18 @@ pub fn Split(
         bar, &label, &pane, current, restore, drag, frame, onresize, &handle, rtl,
     );
     let secondary_view = rsx! { div { class: PANE.block(), {secondary} } };
+    // The primary pane keeps its place in each arrangement, so the rest coming and
+    // going leaves it mounted.
     rsx! {
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_SPLITTER_CSS } }
         div { onmounted: move |event| frame.set(Some(event.data())), ..attributes,
-            if primary_last { {secondary_view} {bar} {primary_view} } else { {primary_view} {bar} {secondary_view} }
+            if primary_last {
+                if !primary_only { {secondary_view} {bar} }
+                {primary_view}
+            } else {
+                {primary_view}
+                if !primary_only { {bar} {secondary_view} }
+            }
         }
     }
 }

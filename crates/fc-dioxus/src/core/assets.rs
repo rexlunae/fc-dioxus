@@ -12,6 +12,11 @@ pub const COMPONENTS_ALERT_CSS: Asset = asset!(
     "/assets/components/alert.css",
     AssetOptions::css().with_minify(false)
 );
+/// Upstream's components/app.css stylesheet.
+pub const COMPONENTS_APP_CSS: Asset = asset!(
+    "/assets/components/app.css",
+    AssetOptions::css().with_minify(false)
+);
 /// Upstream's components/approval.css stylesheet.
 pub const COMPONENTS_APPROVAL_CSS: Asset = asset!(
     "/assets/components/approval.css",

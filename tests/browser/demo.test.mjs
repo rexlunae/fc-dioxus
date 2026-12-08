@@ -416,6 +416,117 @@ for (const dir of ["ltr", "rtl"]) test(`tabs and toolbars rove with arrows in ${
   await until(`document.activeElement === ${items}[0]`);
 });
 
+for (const dir of ["ltr", "rtl"]) {
+  test(`an expanded sidebar leaves the page usable at 320px (${dir})`, async () => {
+    await load(`fixtures=false&theme=light${dir === "rtl" ? "&dir=rtl" : ""}`, 320);
+    const frame = "document.querySelector('#app .fc-app')";
+    const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
+    const measure = `(() => {
+      const frame = ${frame};
+      const box = e => e.getBoundingClientRect();
+      const main = frame.querySelector('.fc-app__main');
+      const title = frame.querySelector('.fc-page__title');
+      const detail = frame.querySelector('.fc-page__detail');
+      const action = frame.querySelector('.fc-page__actions button');
+      const meet = (a, b) => { const x = box(a), y = box(b); return x.left < y.right - .5 && y.left < x.right - .5 && x.top < y.bottom - .5 && y.top < x.bottom - .5; };
+      const centre = box(action);
+      return {
+        frame: box(frame).width, main: box(main).width, nav: box(frame.querySelector('.fc-nav')).width,
+        title: box(title).width, covered: meet(title, action) || meet(detail, action),
+        reachable: document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)?.closest('button') === action,
+      };
+    })()`;
+    await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
+    assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "false", "the example starts as a rail");
+    const rail = await evaluate(measure);
+    await evaluate(`${toggle}.click()`);
+    await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
+    await settle();
+    const open = await evaluate(measure);
+    assert.ok(open.nav > rail.nav, `the sidebar expands: ${rail.nav} -> ${open.nav}`);
+    for (const [state, measured] of [["rail", rail], ["expanded", open]]) {
+      assert.ok(measured.main >= measured.frame * 0.6, `${state}: the page keeps most of the frame, got ${measured.main} of ${measured.frame}`);
+      assert.ok(measured.title >= 32, `${state}: the title keeps a readable width, got ${measured.title}`);
+      assert.equal(measured.covered, false, `${state}: the heading runs under the action`);
+      assert.equal(measured.reachable, true, `${state}: the page's action can be reached by pointer`);
+    }
+    await evaluate(`${toggle}.click()`);
+    await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+  });
+}
+
+test("a list pane across the top of a narrow frame shows its list and scrolls to the end of it", async () => {
+  await load("fixtures=false&theme=light", 320);
+  const pane = "document.querySelector('#app .fc-pane--fixed')";
+  await evaluate(`${pane}.closest('.fc-app').scrollIntoView({ block: 'center' })`);
+  await settle();
+  const measure = `(() => {
+    const pane = ${pane}, frame = pane.closest('.fc-app');
+    const box = e => e.getBoundingClientRect();
+    const links = [...pane.querySelectorAll('.fc-pane__body a')];
+    const first = box(links[0]), last = box(links.at(-1)), own = box(pane);
+    return {
+      links: links.length, pane: own.height, frame: box(frame).height,
+      main: box(pane.parentElement.querySelector('.fc-app__main')).height,
+      body: box(pane.querySelector('.fc-pane__body')).height, list: last.bottom - first.top,
+      firstShows: first.top < own.bottom - 4 && first.bottom > own.top,
+      lastShows: last.top >= own.top - 1 && last.bottom <= own.bottom + 1,
+      scrolls: pane.scrollHeight > pane.clientHeight,
+    };
+  })()`;
+  const before = await evaluate(measure);
+  assert.ok(before.links >= 3, "the pane has a list");
+  assert.ok(before.pane <= before.frame * 0.4 + 1, `the pane keeps to its share: ${before.pane} of ${before.frame}`);
+  assert.ok(before.main >= before.frame * 0.5, `the main column stays: ${before.main} of ${before.frame}`);
+  assert.ok(before.body >= before.list, `the body is as tall as its list, not a strip: ${before.body} for ${before.list}`);
+  assert.equal(before.firstShows, true, "the first entry shows before any scrolling");
+  if (before.scrolls) {
+    await evaluate(`${pane}.scrollTop = ${pane}.scrollHeight`);
+    await settle();
+    assert.equal((await evaluate(measure)).lastShows, true, "scrolling the pane reaches the last entry");
+    await evaluate(`${pane}.scrollTop = 0`);
+  } else {
+    assert.equal(before.lastShows, true, "a pane that does not scroll shows its whole list");
+  }
+});
+
+test("a disclosure opens and closes in one click or key, whichever state it started in", async () => {
+  await load("fixtures=false&theme=light", 1200);
+  const sections = "[...document.querySelectorAll('#disclosure .fc-disclosure')]";
+  const find = text => `${sections}.find(d => d.querySelector('summary').textContent.trim().startsWith(${JSON.stringify(text)}))`;
+  for (const [name, starts] of [["Closed", false], ["Open", true], ["Boxed, open", true]]) {
+    const details = find(name);
+    assert.equal(await evaluate(`${details}.open`), starts, `${name} starts ${starts ? "open" : "closed"}`);
+    await evaluate(`${details}.querySelector('summary').click()`);
+    await until(`${details}.open === ${!starts}`);
+    await evaluate(`${details}.querySelector('summary').click()`);
+    await until(`${details}.open === ${starts}`);
+    await evaluate(`${details}.querySelector('summary').focus()`);
+    await press("Enter", "Enter", 13);
+    await until(`${details}.open === ${!starts}`);
+    await press(" ", "Space", 32);
+    await until(`${details}.open === ${starts}`);
+  }
+  // What the platform opens itself, as find in page does, the next click closes.
+  const closed = find("Boxed, closed");
+  await evaluate(`${closed}.open = true`);
+  await until(`${closed}.open === true`);
+  await settle();
+  await evaluate(`${closed}.querySelector('summary').click()`);
+  await until(`${closed}.open === false`);
+  await settle();
+  assert.equal(await evaluate(`${closed}.open`), false, "it stays closed");
+  // The same for a section that started open and the platform closed.
+  const opened = find("Open");
+  await evaluate(`${opened}.open = false`);
+  await until(`${opened}.open === false`);
+  await settle();
+  await evaluate(`${opened}.querySelector('summary').click()`);
+  await until(`${opened}.open === true`);
+  await settle();
+  assert.equal(await evaluate(`${opened}.open`), true, "it stays open");
+});
+
 test("sliders fill to their value and carousels page between their ends", async () => {
   await load("fixtures=false&theme=light", 320);
   const slider = "document.querySelector('#slider input[type=range]')";
