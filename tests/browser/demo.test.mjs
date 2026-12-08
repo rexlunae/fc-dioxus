@@ -475,7 +475,11 @@ for (const dir of ["ltr", "rtl"]) {
       await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
       await settle();
     };
-    const closed = () => until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+    // The sidebar narrows back to its rail over a transition: measure once it has.
+    const closed = async () => {
+      await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+      await settle();
+    };
     await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
     assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "false", "the example starts as a rail");
     const rail = await evaluate(measure);
