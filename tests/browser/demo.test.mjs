@@ -445,7 +445,7 @@ for (const dir of ["ltr", "rtl"]) test(`tabs and toolbars rove with arrows in ${
 });
 
 for (const dir of ["ltr", "rtl"]) {
-  test(`an expanded sidebar leaves the page usable at 320px (${dir})`, async () => {
+  test(`an expanded sidebar is a drawer over the page at 320px, closed by a link, Escape or the scrim (${dir})`, async () => {
     await load(`fixtures=false&theme=light${dir === "rtl" ? "&dir=rtl" : ""}`, 320);
     const frame = "document.querySelector('#app .fc-app')";
     const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
@@ -453,35 +453,81 @@ for (const dir of ["ltr", "rtl"]) {
       const frame = ${frame};
       const box = e => e.getBoundingClientRect();
       const main = frame.querySelector('.fc-app__main');
+      const nav = frame.querySelector('.fc-nav');
       const title = frame.querySelector('.fc-page__title');
       const detail = frame.querySelector('.fc-page__detail');
       const action = frame.querySelector('.fc-page__actions button');
       const meet = (a, b) => { const x = box(a), y = box(b); return x.left < y.right - .5 && y.left < x.right - .5 && x.top < y.bottom - .5 && y.top < x.bottom - .5; };
       const centre = box(action);
+      const hit = document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2);
+      // The far edge of the page from the sidebar, which a drawer leaves in sight.
+      const far = getComputedStyle(frame).direction === 'rtl' ? box(frame).left + 4 : box(frame).right - 4;
+      const beside = document.elementFromPoint(far, centre.top + centre.height / 2);
       return {
-        frame: box(frame).width, main: box(main).width, nav: box(frame.querySelector('.fc-nav')).width,
+        frame: box(frame).width, main: box(main).width, start: box(main).left, nav: box(nav).width, position: getComputedStyle(nav).position,
         title: box(title).width, covered: meet(title, action) || meet(detail, action),
-        reachable: document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)?.closest('button') === action,
+        reachable: hit?.closest('button') === action, scrim: beside?.classList.contains('fc-app__scrim') ?? false,
+        scrimBeforeNav: nav.previousElementSibling?.classList.contains('fc-app__scrim') ?? false,
       };
     })()`;
+    const open = async () => {
+      await evaluate(`${toggle}.click()`);
+      await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
+      await settle();
+    };
+    const closed = () => until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
     await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
     assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "false", "the example starts as a rail");
     const rail = await evaluate(measure);
-    await evaluate(`${toggle}.click()`);
-    await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
-    await settle();
-    const open = await evaluate(measure);
-    assert.ok(open.nav > rail.nav, `the sidebar expands: ${rail.nav} -> ${open.nav}`);
-    for (const [state, measured] of [["rail", rail], ["expanded", open]]) {
+    assert.equal(rail.scrimBeforeNav, true, "the frame's own sidebar brings its scrim");
+    await open();
+    const drawer = await evaluate(measure);
+    assert.ok(drawer.nav > rail.nav, `the sidebar expands: ${rail.nav} -> ${drawer.nav}`);
+    assert.equal(drawer.position, "absolute", "the expanded sidebar lies over the page");
+    assert.ok(Math.abs(drawer.main - rail.main) < 1 && Math.abs(drawer.start - rail.start) < 1, `the page keeps its place: ${rail.start}/${rail.main} -> ${drawer.start}/${drawer.main}`);
+    for (const [state, measured] of [["rail", rail], ["drawer", drawer]]) {
       assert.ok(measured.main >= measured.frame * 0.6, `${state}: the page keeps most of the frame, got ${measured.main} of ${measured.frame}`);
       assert.ok(measured.title >= 32, `${state}: the title keeps a readable width, got ${measured.title}`);
       assert.equal(measured.covered, false, `${state}: the heading runs under the action`);
-      assert.equal(measured.reachable, true, `${state}: the page's action can be reached by pointer`);
     }
-    await evaluate(`${toggle}.click()`);
-    await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+    assert.equal(rail.reachable, true, "beside the rail, the page's action can be reached by pointer");
+    assert.equal(drawer.scrim, true, "while the drawer is open, the scrim takes a click on the page beside it");
+    assert.equal(drawer.reachable, false, "the page under an open drawer takes no click");
+
+    await evaluate(`${frame}.querySelector('.fc-app__scrim').click()`);
+    await closed();
+    assert.equal((await evaluate(measure)).reachable, true, "the scrim closes the drawer and the page is reachable again");
+
+    await open();
+    await evaluate(`${frame}.querySelector('.fc-nav__link').focus()`);
+    await press("Escape", "Escape", 27);
+    await closed();
+    await until(`document.activeElement === ${toggle}`);
+
+    await open();
+    await evaluate(`${frame}.querySelectorAll('.fc-nav__link')[1].click()`);
+    await closed();
   });
 }
+
+test("a sidebar beside the page stays open when a link is chosen or Escape pressed", async () => {
+  await load("fixtures=false&theme=light", 1200);
+  const frame = "document.querySelector('#app .fc-app')";
+  const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
+  await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
+  await evaluate(`${toggle}.click()`);
+  await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
+  await settle();
+  assert.equal(await evaluate(`getComputedStyle(${frame}.querySelector('.fc-nav')).position`), "static", "a wide frame keeps the sidebar beside the page");
+  assert.equal(await evaluate(`getComputedStyle(${frame}.querySelector('.fc-app__scrim')).display`), "none", "a wide frame lays out no scrim");
+  await evaluate(`${frame}.querySelector('.fc-nav__link').focus()`);
+  await press("Escape", "Escape", 27);
+  await evaluate(`${frame}.querySelectorAll('.fc-nav__link')[1].click()`);
+  await settle();
+  assert.equal(await evaluate(`${toggle}.getAttribute('aria-expanded')`), "true", "neither closes a sidebar beside the page");
+  await evaluate(`${toggle}.click()`);
+  await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
+});
 
 test("a list pane across the top of a narrow frame shows its list and scrolls to the end of it", async () => {
   await load("fixtures=false&theme=light", 320);

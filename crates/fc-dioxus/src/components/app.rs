@@ -31,6 +31,16 @@ fc_modifier! { enum PaneSurface for PANE { Subtle => None, Plain => "plain" } }
 fc_modifier! { enum PaneWidth for PANE { Given => None, Fixed => "fixed" } }
 fc_modifier! { enum PaneHeaderSize for PANE_HEADER { Bar => None, Compact => "compact" } }
 
+/// Whether a [`NavSidebar`] is the frame's own, directly in an [`AppFrame`], which a
+/// narrow frame turns into a drawer, or a second navigation inside an [`AppMain`].
+#[derive(Clone, Copy)]
+pub(crate) struct FrameSidebar(pub(crate) bool);
+
+/// The class of the scrim a frame's own sidebar lays over the page as a drawer.
+pub(crate) fn scrim_class() -> String {
+    APP.element("scrim")
+}
+
 fn stylesheet() -> Element {
     rsx! { if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_APP_CSS } } }
 }
@@ -61,6 +71,7 @@ pub fn AppFrame(
     if let Some(block_size) = &block_size {
         attributes.push(custom_property(CustomProperty::AppBlockSize, block_size));
     }
+    use_context_provider(|| FrameSidebar(true));
     rsx! {
         {stylesheet()}
         div {
@@ -86,6 +97,8 @@ pub fn AppMain(
         ClassList::new(&APP.element("main")).extend(class.as_deref()),
         &[],
     );
+    // A navigation inside the column is a second one, never the frame's drawer.
+    use_context_provider(|| FrameSidebar(false));
     rsx! { div { ..attributes, {children} } }
 }
 

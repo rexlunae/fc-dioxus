@@ -24,6 +24,12 @@ impl<T: Clone + PartialEq + 'static> Controllable<T> {
         self.value
             .map_or_else(|| self.local.read().clone(), |value| value.read().clone())
     }
+    /// Read the current value without subscribing to changes, as a handler does.
+    #[must_use]
+    pub fn peek(&self) -> T {
+        self.value
+            .map_or_else(|| self.local.peek().clone(), |value| value.peek().clone())
+    }
     /// Store and notify in uncontrolled mode; only notify in controlled mode.
     pub fn set(&self, next: T) {
         if self.get() == next {

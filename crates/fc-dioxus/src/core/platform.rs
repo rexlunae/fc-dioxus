@@ -226,6 +226,26 @@ impl DomBridge {
             _ => Err(DomError::Unsupported),
         }
     }
+    /// Whether the stylesheet lays the node out (its `display` is not `none`) right now,
+    /// such as a frame's scrim, which only a narrow frame does.
+    /// # Errors
+    /// Returns a host error when the target or API is unavailable.
+    pub async fn laid_out(self, id: &Id) -> Result<bool, DomError> {
+        let eval = document::eval(include_str!("platform.js"));
+        eval.send(("laid", id.as_str(), ""))
+            .map_err(|_| DomError::Unsupported)?;
+        match eval
+            .join::<String>()
+            .await
+            .map_err(|_| DomError::Unsupported)?
+            .as_str()
+        {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            "missing" => Err(DomError::MissingTarget),
+            _ => Err(DomError::Unsupported),
+        }
+    }
     /// Scroll a container by most of its visible width, forwards in the reading direction
     /// or back.
     /// # Errors

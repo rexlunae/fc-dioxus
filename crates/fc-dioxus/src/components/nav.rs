@@ -1,13 +1,16 @@
 //! The navigation sidebar and its icon rail, from nav.css. Collapsing ports upstream's
 //! `nav.ts`.
+use super::app::{scrim_class, FrameSidebar};
 use crate::{
     core::{
         assets,
         attrs::{availability_attributes, component_attributes},
+        platform::DomBridge,
     },
     prelude::*,
     theme::use_stylesheets,
 };
+use std::rc::Rc;
 const BEM: Bem = Bem::new("fc-nav");
 const LIST: Bem = Bem::new("fc-nav__list");
 fc_modifier! { enum ListDepth for LIST { Top => None, Nested => "nested" } }
@@ -16,12 +19,22 @@ fc_modifier! { enum Density for BEM { Comfortable => None, Compact => "compact" 
 #[derive(Clone, Copy)]
 struct Rail(Signal<bool>);
 
+/// Closes the sidebar when it is a drawer over the page, as a link chosen in it does.
+#[derive(Clone, Copy)]
+struct Drawer(Callback<bool>);
+
 /// A sidebar of links that can collapse to an icon rail.
 ///
 /// The toggle's `aria-expanded` is the single state: the stylesheet reads it, so what is
 /// announced and what is drawn cannot disagree. Collapsing hides labels visually but
 /// keeps them as each link's name, and gives each link a `title` so a mouse user can
 /// read what an icon stands for.
+///
+/// Directly in an [`AppFrame`], too narrow a frame lays the expanded sidebar over the
+/// page as a drawer, with a scrim over the rest (upstream app.css). A drawer opens only
+/// from the toggle: one that would open any other way, such as an app's remembered
+/// width or a frame that has narrowed, collapses again. It closes when a link in it is
+/// chosen, on Escape, which returns focus to the toggle, and on a click on the scrim.
 #[component]
 pub fn NavSidebar(
     label: AccessibleName,
@@ -43,6 +56,37 @@ pub fn NavSidebar(
 ) -> Element {
     let state = use_controllable(expanded, || default_expanded, ontoggle);
     let id = use_id();
+    let scrim = use_id();
+    let own = try_consume_context::<FrameSidebar>().is_some_and(|frame| frame.0);
+    let mut toggle: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
+    let mut by_toggle = use_signal(|| false);
+    // Upstream nav.ts: the scrim being laid out says the frame is narrow, so the
+    // breakpoint lives only in the stylesheet.
+    let target = scrim.clone();
+    let close = use_callback(move |refocus: bool| {
+        if !own || !state.peek() {
+            return;
+        }
+        let scrim = target.clone();
+        spawn(async move {
+            if DomBridge.laid_out(&scrim).await != Ok(true) {
+                return;
+            }
+            if refocus {
+                if let Some(toggle) = toggle.peek().clone() {
+                    let _ = toggle.set_focus(true).await;
+                }
+            }
+            state.set(false);
+        });
+    });
+    use_context_provider(|| Drawer(close));
+    use_effect(move || {
+        if state.get() && !*by_toggle.peek() {
+            close.call(false);
+        }
+        by_toggle.set(false);
+    });
     let mut rail = use_context_provider(|| Rail(Signal::new(!default_expanded)));
     let open = state.get();
     if *rail.0.peek() == open {
@@ -65,13 +109,22 @@ pub fn NavSidebar(
     let toggle_label = toggle_label.map_or_else(|| "Sidebar".to_owned(), |l| l.to_string());
     rsx! {
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_NAV_CSS } }
-        nav { id: "{id}", aria_label: label.to_string(), ..attributes,
+        if own && collapsible {
+            div { class: scrim_class(), id: "{scrim}", aria_hidden: "true", onclick: move |_| close.call(false) }
+        }
+        nav { id: "{id}", aria_label: label.to_string(),
+            onkeydown: move |event| if event.key() == Key::Escape { close.call(true) },
+            ..attributes,
             div { class: BEM.element("header"),
                 span { class: BEM.element("title"), {title} }
                 if collapsible {
                     button { class: BEM.element("toggle"), r#type: "button", aria_label: toggle_label,
                         aria_expanded: open.to_string(), aria_controls: "{id}",
-                        onclick: move |_| state.set(!open),
+                        onmounted: move |event| toggle.set(Some(event.data())),
+                        onclick: move |_| {
+                            by_toggle.set(!open);
+                            state.set(!open);
+                        },
                     }
                 }
             }
@@ -130,6 +183,7 @@ pub fn NavLink(
     nested: Option<Element>,
 ) -> Element {
     let rail = try_consume_context::<Rail>().is_some_and(|rail| *rail.0.read());
+    let drawer = try_consume_context::<Drawer>();
     let blocked = availability != Availability::Enabled;
     let state = match &availability {
         Availability::Disabled => {
@@ -149,7 +203,10 @@ pub fn NavLink(
     rsx! {
         li {
             a { class: BEM.element("link"), href, aria_current: current,
-                onclick: move |event| { link.follow(&event); },
+                onclick: move |event| {
+                    link.follow(&event);
+                    if let Some(drawer) = drawer { drawer.0.call(false); }
+                },
                 // In the rail the label is hidden visually, so the title names the icon.
                 title: rail.then(|| label.clone()),
                 ..state,
