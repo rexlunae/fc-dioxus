@@ -200,6 +200,19 @@ Current action/surface APIs refine the proposals below:
   stylesheet also reads; in the rail each `NavLink` takes its label as `title`. Links
   are `NavCurrent::Page` or `Section` (`aria-current="page"`/`"true"`); `NavIcon` draws
   the 20-unit stroke icon upstream uses.
+  Directly in an `AppFrame` (not inside an `AppMain` or `AppColumns`), a collapsible
+  `NavSidebar` renders upstream's `.fc-app__scrim` just before itself once mounted;
+  below 36rem of frame the expanded sidebar then lies over the page as a drawer.
+  Server-rendered markup has no scrim, so before the app is live the sidebar stays
+  beside the page. Ported from upstream's `nav.ts`: a drawer closes when a `NavLink`
+  in it is chosen, on Escape (focus returns to the toggle), when focus moves out of
+  it (`DomBridge::focus_left`), so nothing behind the scrim is focused, and on a click
+  on the scrim. Whether it is a drawer is read from the
+  scrim's layout (`DomBridge::laid_out`), so the breakpoint lives only in the
+  stylesheet. A drawer opens only from its toggle: an expansion from anywhere else
+  (the first render, a controlled `expanded` the app remembers for another page)
+  collapses again when the sidebar would cover the page. A sidebar already open when
+  its frame narrows stays open, as a drawer.
 - `MultiSelect` keeps native checkboxes in a `<details>`, so choosing works without
   script. Filtering (`matches`), "Select visible", and "Clear" skip unavailable
   options; the summary uses `default_summary` unless given one; Escape closes it and

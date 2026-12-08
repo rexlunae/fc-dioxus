@@ -95,6 +95,14 @@ const IMPLEMENTED: &[&str] = &[
 /// Non-component stylesheets whose every class has a typed API.
 const WRAPPED_FOUNDATION: &[&str] = &["layout.css", "type.css", "utilities.css"];
 
+// Classes a component renders only once it is mounted, which server rendering
+// never reaches. The browser suite asserts each of them.
+const MOUNTED_ONLY: [&str; 1] = [
+    // NavSidebar's scrim opts a frame into the drawer, so it waits until the
+    // sidebar can close one ("only a frame's own sidebar brings one").
+    "fc-app__scrim",
+];
+
 #[test]
 fn inventory_and_rendered_classes_cannot_silently_drift() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -113,6 +121,7 @@ fn inventory_and_rendered_classes_cannot_silently_drift() -> Result<(), Box<dyn 
         .flat_map(str::split_whitespace)
         .filter(|class| class.starts_with("fc-"))
         .map(str::to_owned)
+        .chain(MOUNTED_ONLY.map(str::to_owned))
         .collect();
     assert!(
         emitted.is_subset(&all),

@@ -24,7 +24,20 @@ try {
     }
     return String(width > box + 0.01);
   }
-  if (operation === "disclosed") {
+  if (operation === "left") {
+    // Whether focus has moved to something outside the node. During focusout, and
+    // the microtasks after it, focus is on nothing yet, so this reads it a task later.
+    // Focus left on nothing (a click on a bare surface) is not moved.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const active = document.activeElement;
+    return String(active !== null && active !== document.body && !node.contains(active));
+  }
+    if (operation === "laid") {
+    // Whether the stylesheet lays the node out at all, e.g. a frame's scrim, which
+    // only a narrow frame does.
+    return String(getComputedStyle(node).display !== "none");
+  }
+    if (operation === "disclosed") {
     // The section a summary belongs to: the toggle event does not carry its state on
     // every renderer, so it is read from the element.
     const details = node.closest("details");
