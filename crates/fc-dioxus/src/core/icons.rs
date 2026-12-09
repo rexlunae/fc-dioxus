@@ -130,6 +130,8 @@ pub enum IconName {
     Calendar,
     /// Upstream's `bookmark` icon.
     Bookmark,
+    /// Upstream's `pin` icon.
+    Pin,
     /// Upstream's `globe` icon.
     Globe,
     /// Upstream's `sun` icon.
@@ -206,6 +208,7 @@ IconData { name: "terminal", path: "M4 6l6 6-6 6M12 18h8", mirror: false },
 IconData { name: "git-branch", path: "M6 3v12M18 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM18 9a9 9 0 0 1-9 9", mirror: false },
 IconData { name: "calendar", path: "M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4", mirror: false },
 IconData { name: "bookmark", path: "M6 3h12v18l-6-4-6 4z", mirror: false },
+IconData { name: "pin", path: "M8 4h8M10 4v5l-3 4h10l-3-4V4M12 13v8", mirror: false },
 IconData { name: "globe", path: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z", mirror: false },
 IconData { name: "sun", path: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4", mirror: false },
 IconData { name: "moon", path: "M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z", mirror: false },
@@ -280,6 +283,7 @@ impl IconName {
         Self::GitBranch,
         Self::Calendar,
         Self::Bookmark,
+        Self::Pin,
         Self::Globe,
         Self::Sun,
         Self::Moon,

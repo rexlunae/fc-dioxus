@@ -11,7 +11,7 @@ fn render(element: Element) -> String {
 fn every_icon_round_trips_through_its_upstream_name() {
     assert_eq!(
         IconName::ALL.len(),
-        66,
+        67,
         "upstream changed the set; update the docs"
     );
     for icon in IconName::ALL {

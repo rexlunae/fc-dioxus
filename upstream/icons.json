@@ -254,6 +254,10 @@
       "d": "M6 3h12v18l-6-4-6 4z",
       "mirror": false
     },
+    "pin": {
+      "d": "M8 4h8M10 4v5l-3 4h10l-3-4V4M12 13v8",
+      "mirror": false
+    },
     "globe": {
       "d": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z",
       "mirror": false
