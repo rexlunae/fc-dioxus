@@ -23,6 +23,15 @@ struct Rail(Signal<bool>);
 #[derive(Clone, Copy)]
 struct Drawer(Callback<bool>);
 
+/// Whether the [`NavSidebar`] this is rendered in shows its icon rail, as it is drawn
+/// now (a drawer open over the page counts as expanded); false outside a sidebar. For
+/// content in the sidebar that is not a [`NavLink`], such as a status that shows its
+/// words only when there is room for them.
+#[must_use]
+pub fn use_nav_rail() -> bool {
+    try_consume_context::<Rail>().is_some_and(|rail| *rail.0.read())
+}
+
 /// Closes the [`NavSidebar`] this is rendered in when it is a drawer over the page, as
 /// choosing one of its [`NavLink`]s does; elsewhere it does nothing. For a destination
 /// in the sidebar that is not a `NavLink`, such as a status shown as a button: call it

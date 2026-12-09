@@ -531,17 +531,21 @@ for (const dir of ["ltr", "rtl"]) {
 
 test("a destination in a drawer that is not a link closes it, through use_nav_dismiss", async () => {
   await load("fixtures=false&theme=light", 320);
-  const frame = "document.querySelector('#app a[aria-label=\"Synced\"]').closest('.fc-app')";
+  const frame = "document.querySelector('#app nav[aria-label=\"Status fixture\"]').closest('.fc-app')";
   const toggle = `${frame}.querySelector('.fc-nav__toggle')`;
   await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
   await settle();
-  const fits = `(() => { const nav = ${frame}.querySelector('.fc-nav').getBoundingClientRect(); const status = ${frame}.querySelector('a[aria-label="Synced"]'); const box = status.getBoundingClientRect(); return box.width > 0 && box.left >= nav.left - .5 && box.right <= nav.right + .5 && status.scrollWidth <= status.clientWidth + 1; })()`;
+  const status = `${frame}.querySelector('.fc-nav a:not(.fc-nav__link)')`;
+  const fits = `(() => { const nav = ${frame}.querySelector('.fc-nav').getBoundingClientRect(); const status = ${status}; const box = status.getBoundingClientRect(); return box.width > 0 && box.left >= nav.left - .5 && box.right <= nav.right + .5 && status.scrollWidth <= status.clientWidth + 1; })()`;
   assert.equal(await evaluate(fits), true, "the status fits the rail, unclipped");
+  assert.equal(await evaluate(`${status}.getAttribute('aria-label')`), "Synced", "in the rail the dot is named in words");
   await evaluate(`${toggle}.click()`);
   await until(`${toggle}.getAttribute('aria-expanded') === 'true'`);
   await settle();
   assert.equal(await evaluate(`getComputedStyle(${frame}.querySelector('.fc-nav')).position`), "absolute", "the sidebar is a drawer");
-  await evaluate(`${frame}.querySelector('a[aria-label="Synced"]').click()`);
+  assert.equal(await evaluate(`${status}.textContent.trim()`), "Synced", "the open drawer shows the status in words (use_nav_rail)");
+  assert.equal(await evaluate(fits), true, "the status fits the drawer, unclipped");
+  await evaluate(`${status}.click()`);
   await until(`${toggle}.getAttribute('aria-expanded') === 'false'`);
 });
 

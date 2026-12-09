@@ -217,7 +217,9 @@ Current action/surface APIs refine the proposals below:
   sidebar's width beside the page, which an app may remember, and the sidebar shows
   that width again once the frame widens (the scrim's `onresize`). A destination in
   the sidebar that is not a `NavLink`, such as a status shown as a `LinkButton`,
-  closes the drawer by calling `use_nav_dismiss()`'s callback from its `onclick`.
+  closes the drawer by calling `use_nav_dismiss()`'s callback from its `onclick`;
+  `use_nav_rail()` says whether the sidebar is drawn as its rail now (an open drawer
+  is not), so such content can show its words only when there is room.
 - `MultiSelect` keeps native checkboxes in a `<details>`, so choosing works without
   script. Filtering (`matches`), "Select visible", and "Clear" skip unavailable
   options; the summary uses `default_summary` unless given one; Escape closes it and

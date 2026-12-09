@@ -58,8 +58,8 @@ pub use crate::{
     components::menu::{ContextMenuArea, Menu, MenuAnchor, MenuButton, MenuEntry},
     components::multiselect::{MultiOption, MultiSelect},
     components::nav::{
-        use_nav_dismiss, NavCurrent, NavFooter, NavGroup, NavHeading, NavIcon, NavLink, NavList,
-        NavSidebar,
+        use_nav_dismiss, use_nav_rail, NavCurrent, NavFooter, NavGroup, NavHeading, NavIcon,
+        NavLink, NavList, NavSidebar,
     },
     components::navbar::{NavBadge, Navbar, NavbarItem},
     components::pagination::{page_window, PageItem, Pagination},

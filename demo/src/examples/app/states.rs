@@ -2,15 +2,17 @@ use fc_dioxus::prelude::*;
 
 // example:start
 /// A destination in the sidebar that is not a `NavLink`: choosing it closes the
-/// sidebar when it is a drawer, as a `NavLink` does.
+/// sidebar when it is a drawer, as a `NavLink` does. In the rail the dot alone says
+/// it, named in words; with room, the words show.
 #[component]
 fn SyncStatus() -> Element {
     let dismiss = use_nav_dismiss();
+    let rail = use_nav_rail();
     rsx! {
-        // The dot alone says it, so the status fits the rail too; its name says it in words.
-        LinkButton { href: "#app", size: ButtonSize::Sm, variant: ButtonVariant::Ghost, aria_label: "Synced", title: "Synced",
+        LinkButton { href: "#app", size: ButtonSize::Sm, variant: ButtonVariant::Ghost,
+            aria_label: rail.then_some("Synced"), title: rail.then_some("Synced"),
             onclick: move |_| dismiss(()),
-            Badge { tone: BadgeTone::Success, dot: true }
+            Badge { tone: BadgeTone::Success, dot: true, if !rail { "Synced" } }
         }
     }
 }
