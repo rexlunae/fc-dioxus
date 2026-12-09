@@ -1,6 +1,20 @@
 use fc_dioxus::prelude::*;
 
 // example:start
+/// A destination in the sidebar that is not a `NavLink`: choosing it closes the
+/// sidebar when it is a drawer, as a `NavLink` does.
+#[component]
+fn SyncStatus() -> Element {
+    let dismiss = use_nav_dismiss();
+    rsx! {
+        // The dot alone says it, so the status fits the rail too; its name says it in words.
+        LinkButton { href: "#app", size: ButtonSize::Sm, variant: ButtonVariant::Ghost, aria_label: "Synced", title: "Synced",
+            onclick: move |_| dismiss(()),
+            Badge { tone: BadgeTone::Success, dot: true }
+        }
+    }
+}
+
 /// A frame with navigation, a banner and a page; a page whose body is a split with a
 /// details pane; and a fixed pane beside a plain column. Each frame is given a height
 /// here, where an application's frame takes the viewport's.
@@ -75,6 +89,19 @@ pub fn States() -> Element {
                         Pane { title: "Release notes", plain: true, compact: true, tag: HtmlTag::Section,
                             PaneBody { "A plain pane is a column of the content itself, under a compact label." }
                         }
+                    }
+                }
+            }
+            AppFrame { block_size: "12rem",
+                NavSidebar { label: name!("Status fixture"), default_expanded: false, compact: true, title: rsx! { "Workspace" },
+                    SyncStatus {}
+                    NavList {
+                        NavLink { label: "Projects", href: "#app", current: NavCurrent::Page, icon: icon() }
+                    }
+                }
+                AppMain {
+                    Page { title: Clipped::full("Status"),
+                        PageContent { "Choosing the status in a drawer closes it, as a link does." }
                     }
                 }
             }

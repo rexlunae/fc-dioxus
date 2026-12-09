@@ -212,7 +212,12 @@ Current action/surface APIs refine the proposals below:
   stylesheet. A drawer opens only from its toggle: an expansion from anywhere else
   (the first render, a controlled `expanded` the app remembers for another page)
   collapses again when the sidebar would cover the page. A sidebar already open when
-  its frame narrows stays open, as a drawer.
+  its frame narrows stays open, as a drawer. Opening and closing it as a drawer
+  (toggle included) does not change `expanded` or call `ontoggle`: those are the
+  sidebar's width beside the page, which an app may remember, and the sidebar shows
+  that width again once the frame widens (the scrim's `onresize`). A destination in
+  the sidebar that is not a `NavLink`, such as a status shown as a `LinkButton`,
+  closes the drawer by calling `use_nav_dismiss()`'s callback from its `onclick`.
 - `MultiSelect` keeps native checkboxes in a `<details>`, so choosing works without
   script. Filtering (`matches`), "Select visible", and "Clear" skip unavailable
   options; the summary uses `default_summary` unless given one; Escape closes it and

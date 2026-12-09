@@ -23,6 +23,20 @@ struct Rail(Signal<bool>);
 #[derive(Clone, Copy)]
 struct Drawer(Callback<bool>);
 
+/// Closes the [`NavSidebar`] this is rendered in when it is a drawer over the page, as
+/// choosing one of its [`NavLink`]s does; elsewhere it does nothing. For a destination
+/// in the sidebar that is not a `NavLink`, such as a status shown as a button: call it
+/// from that control's `onclick`.
+#[must_use]
+pub fn use_nav_dismiss() -> Callback<()> {
+    let drawer = try_consume_context::<Drawer>();
+    use_callback(move |()| {
+        if let Some(drawer) = drawer {
+            drawer.0.call(false);
+        }
+    })
+}
+
 /// A sidebar of links that can collapse to an icon rail.
 ///
 /// The toggle's `aria-expanded` is the single state: the stylesheet reads it, so what is
@@ -35,9 +49,14 @@ struct Drawer(Callback<bool>);
 /// from the toggle: an expansion that comes any other way, such as the first render or
 /// an app's remembered width for another page, collapses again where the sidebar would
 /// cover the page. A sidebar already open when its frame narrows stays open as a
-/// drawer. It closes when a link in it is chosen, on Escape, which returns focus to the
-/// toggle, when focus moves out of it, and on a click on the scrim. The scrim appears
-/// only once the sidebar is mounted, so server-rendered markup keeps it beside the page.
+/// drawer. It closes when a link in it is chosen (or [`use_nav_dismiss`] is called), on
+/// Escape, which returns focus to the toggle, when focus moves out of it, and on a click
+/// on the scrim. The scrim appears only once the sidebar is mounted, so
+/// server-rendered markup keeps it beside the page.
+///
+/// `expanded` and `ontoggle` are the sidebar's width beside the page, which an app may
+/// remember. Opening and closing it as a drawer does not change them: once the frame
+/// is wide again the sidebar shows that width.
 #[component]
 pub fn NavSidebar(
     label: AccessibleName,
@@ -63,6 +82,8 @@ pub fn NavSidebar(
     let own = try_consume_context::<FrameSidebar>().is_some_and(|frame| frame.0);
     let mut toggle: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
     let mut by_toggle = use_signal(|| false);
+    // Whether the drawer is open, while the frame is narrow; `None` shows `state`.
+    let mut drawer = use_signal(|| None::<bool>);
     // The scrim opts the frame into the drawer, so it appears only once the sidebar
     // is mounted and can close it: server-rendered markup keeps the sidebar beside
     // the page.
@@ -70,13 +91,16 @@ pub fn NavSidebar(
     // Upstream nav.ts: the scrim being laid out says the frame is narrow, so the
     // breakpoint lives only in the stylesheet.
     let target = scrim.clone();
+    let narrow = use_callback(move |()| {
+        let scrim = target.clone();
+        async move { own && DomBridge.laid_out(&scrim).await == Ok(true) }
+    });
     let close = use_callback(move |refocus: bool| {
-        if !own || !state.peek() {
+        if !own || !drawer.peek().unwrap_or_else(|| state.peek()) {
             return;
         }
-        let scrim = target.clone();
         spawn(async move {
-            if DomBridge.laid_out(&scrim).await != Ok(true) {
+            if !narrow.call(()).await {
                 return;
             }
             if refocus {
@@ -84,7 +108,7 @@ pub fn NavSidebar(
                     let _ = toggle.set_focus(true).await;
                 }
             }
-            state.set(false);
+            drawer.set(Some(false));
         });
     });
     use_context_provider(|| Drawer(close));
@@ -96,13 +120,17 @@ pub fn NavSidebar(
         if !mounted() {
             return;
         }
-        if open && !*by_toggle.peek() {
-            close.call(false);
+        if !*by_toggle.peek() {
+            // A width the app chose shows once the frame is wide, and as a closed
+            // drawer while it is narrow.
+            spawn(async move {
+                drawer.set((open && narrow.call(()).await).then_some(false));
+            });
         }
         by_toggle.set(false);
     });
     let mut rail = use_context_provider(|| Rail(Signal::new(!default_expanded)));
-    let open = state.get();
+    let open = drawer().unwrap_or_else(|| state.get());
     if *rail.0.peek() == open {
         rail.0.set(!open);
     }
@@ -124,7 +152,15 @@ pub fn NavSidebar(
     rsx! {
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_NAV_CSS } }
         if own && collapsible && mounted() {
-            div { class: scrim_class(), id: "{scrim}", aria_hidden: "true", onclick: move |_| close.call(false) }
+            div { class: scrim_class(), id: "{scrim}", aria_hidden: "true", onclick: move |_| close.call(false),
+                // The scrim is laid out only while the frame is narrow: once it is wide
+                // again, the sidebar shows its own width.
+                onresize: move |_| async move {
+                    if drawer.peek().is_some() && !narrow.call(()).await {
+                        drawer.set(None);
+                    }
+                },
+            }
         }
         nav { id: "{id}", aria_label: label.to_string(),
             onmounted: move |_| mounted.set(true),
@@ -150,8 +186,21 @@ pub fn NavSidebar(
                         aria_expanded: open.to_string(), aria_controls: "{id}",
                         onmounted: move |event| toggle.set(Some(event.data())),
                         onclick: move |_| {
-                            by_toggle.set(!open);
-                            state.set(!open);
+                            // Narrow, the toggle opens and closes the drawer; wide, it
+                            // changes the sidebar's own width.
+                            spawn(async move {
+                                if narrow.call(()).await {
+                                    drawer.set(Some(!open));
+                                } else {
+                                    drawer.set(None);
+                                    // The change comes from the toggle, so the effect
+                                    // above leaves it be.
+                                    if state.peek() == open {
+                                        by_toggle.set(true);
+                                        state.set(!open);
+                                    }
+                                }
+                            });
                         },
                     }
                 }
