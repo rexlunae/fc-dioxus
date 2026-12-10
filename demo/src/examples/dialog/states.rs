@@ -8,6 +8,7 @@ enum Open {
     Sheet,
     Bottom,
     Fullscreen,
+    Workspace,
     Notice,
     Confirm,
     Create,
@@ -96,6 +97,9 @@ pub fn States() -> Element {
         }
         Dialog { open: open() == Open::Fullscreen, onclose: close, size: DialogSize::Fullscreen, title: rsx! { "Transcript" },
             p { "The whole conversation, with nothing else on screen." }
+        }
+        Dialog { open: open() == Open::Workspace, onclose: close, size: DialogSize::Xl, heading: HeadingLevel::H3, title: rsx! { "Workspace settings" },
+            p { "Extra-wide dialog for multi-panel settings and managers." }
         }
         Dialog { open: open() == Open::Notice, onclose: close, size: DialogSize::Sm, heading: HeadingLevel::H3, fc_id: notice_id,
             close_label: close_notice, scrollable: true, title: rsx! { "Workspace ready" },

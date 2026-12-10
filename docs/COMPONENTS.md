@@ -136,7 +136,7 @@ Current action/surface APIs refine the proposals below:
 - `Dialog` is controlled by `open` and `onclose`. Modal by default, it opens with
   `showModal()` after mount through `DomBridge`, so the platform supplies the top layer,
   inert background, and focus; Escape (`cancel`) and the close button call `onclose`.
-  Hosts without `showModal` render it open in place. `DialogSize` (`Sm`, `Lg`,
+  Hosts without `showModal` render it open in place. `DialogSize` (`Sm`, `Lg`, `Xl`,
   `Fullscreen`) and `DialogPlacement` (`Sheet`, `Bottom`) are separate; `handle` draws a
   bottom sheet's grip; `fc_id` adds `data-fc-kind="dialog"` and `data-fc-id`.
 - `Popover` is a native popover opened by any button with `popovertarget`. `Tooltip`
@@ -953,7 +953,7 @@ its text.
 
 ```rust
 fc_modifier! { pub enum DialogSize for "fc-dialog" { #[default] Md => None,
-    Sm => "sm", Lg => "lg", Fullscreen => "fullscreen" } }
+    Sm => "sm", Lg => "lg", Xl => "xl", Fullscreen => "fullscreen" } }
 
 #[component] fn Dialog(open: bool, onclose: EventHandler<()>, title: Element,
     #[props(default = HeadingLevel::H2)] heading: HeadingLevel,
