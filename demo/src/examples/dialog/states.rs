@@ -70,6 +70,7 @@ pub fn States() -> Element {
                 Button { variant: ButtonVariant::Secondary, onclick: show(Open::Sheet), "Open inspector" }
                 Button { variant: ButtonVariant::Secondary, onclick: show(Open::Bottom), "Share…" }
                 Button { variant: ButtonVariant::Secondary, onclick: show(Open::Fullscreen), "Full screen" }
+                Button { variant: ButtonVariant::Secondary, onclick: show(Open::Workspace), "Workspace settings" }
             }
             div { class: CLUSTER.block(),
                 Button { onclick: show(Open::Notice), "Notice" }
