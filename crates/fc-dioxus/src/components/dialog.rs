@@ -18,6 +18,8 @@ fc_modifier! {
         Sm => "sm",
         /// Wide, for forms and settings.
         Lg => "lg",
+        /// Extra wide, for multi-panel workspaces and rich settings dialogs.
+        Xl => "xl",
         /// The whole viewport.
         Fullscreen => "fullscreen",
     }
