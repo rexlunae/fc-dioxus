@@ -14,6 +14,8 @@ const GROUP: Bem = Bem::new("fc-input-group");
 const SUMMARY: Bem = Bem::new("fc-error-summary");
 const CHOICE: Bem = Bem::new("fc-choice");
 const CHECK: Bem = Bem::new("fc-check");
+const FIELDSET: Bem = Bem::new("fc-fieldset");
+const FILE_BUTTON: Bem = Bem::new("fc-file-button");
 fc_modifier! { enum FieldFlow for FIELD { Stacked => None, Inline => "inline" } }
 fc_modifier! {
     /// Input sizes.
@@ -473,6 +475,88 @@ pub fn Choice(
             span { class: CHOICE.element("content"),
                 strong { {title} }
                 if let Some(description) = description { span { class: CHOICE.element("description"), {description} } }
+            }
+        }
+    }
+}
+
+/// A semantic `<fieldset>` with a `<legend>` and optional hint, grouping related form
+/// controls with consistent spacing and native `disabled` propagation.
+#[component]
+pub fn Fieldset(
+    legend: Element,
+    #[props(default)] hint: Option<Element>,
+    #[props(default)] disabled: bool,
+    #[props(default)] class: Option<String>,
+    #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let hint_id = use_id();
+    let describedby = hint.as_ref().map(|_| hint_id.to_string());
+    let attributes = component_attributes(
+        attributes,
+        ClassList::new(FIELDSET.block()).extend(class.as_deref()),
+        &["disabled", "aria-describedby"],
+    );
+    rsx! {
+        {stylesheets()}
+        fieldset {
+            disabled,
+            aria_describedby: describedby,
+            ..attributes,
+            legend { class: FIELDSET.element("legend"), {legend} }
+            if let Some(hint) = hint {
+                p { class: FIELDSET.element("hint"), id: "{hint_id}", {hint} }
+            }
+            {children}
+        }
+    }
+}
+
+/// An accessible file-picker button wrapping a visually-hidden `<input type="file">`.
+/// Keyboard focus on the native file input highlights the visible button label.
+#[component]
+pub fn FileButton(
+    #[props(default = ButtonVariant::Secondary)] variant: ButtonVariant,
+    #[props(default)] size: ButtonSize,
+    #[props(default)] icon_only: bool,
+    #[props(default)] accept: Option<String>,
+    #[props(default)] multiple: bool,
+    #[props(default)] availability: Availability,
+    #[props(default)] onchange: Option<EventHandler<FormEvent>>,
+    #[props(default)] class: Option<String>,
+    #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
+    children: Element,
+) -> Element {
+    let blocked = availability != Availability::Enabled;
+    let state_attrs = availability_attributes(&availability);
+    let onchange = availability.guard(onchange);
+    let look = ButtonLook {
+        variant,
+        size,
+        icon_only,
+    }
+    .class();
+    let attributes = component_attributes(
+        attributes,
+        ClassList::new(&look)
+            .with(FILE_BUTTON.block())
+            .extend(class.as_deref()),
+        &[],
+    );
+    rsx! {
+        {stylesheets()}
+        if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_BUTTON_CSS } }
+        label { ..attributes,
+            {children}
+            input {
+                class: FILE_BUTTON.element("input"),
+                r#type: "file",
+                accept,
+                multiple,
+                onclick: move |event| if blocked { event.prevent_default(); },
+                onchange: move |event| if let Some(onchange) = onchange { onchange.call(event); },
+                ..state_attrs,
             }
         }
     }

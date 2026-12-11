@@ -10,7 +10,7 @@ where Dioxus forces a change, this file changes in the same commit.
 `Loading`, `Skeleton`, `Progress`, `ProgressRing`, `Breadcrumb`, `Crumb`, `EmptyState`,
 `DescriptionList`, `DescriptionItem`, `List`, `ListItem`, `Checkbox`, `CheckGroup`,
 `Radio`, `Switch`, `SwitchRow`, `Field`, `Input`, `Textarea`, `NativeSelect`,
-`InputGroup`, `InputAddon`, `ErrorSummary`, `Choice`, `Disclosure`, `ButtonGroup`,
+`InputGroup`, `InputAddon`, `ErrorSummary`, `Choice`, `Fieldset`, `FileButton`, `Disclosure`, `ButtonGroup`,
 `ControlGroup`, `ControlLabel`, `Segmented`, `Segment`, `SplitButton`, `Fab`, `FabMenu`,
 `FabMenuItem`, `Masthead`, `MastheadLink`, `Navbar`, `NavbarItem`, `Pagination`,
 `Search`, `SearchView`, `Dialog`, `RadioScope`, `Popover`, `Tooltip`, `Toast`,
@@ -364,7 +364,7 @@ Shared types (`Availability`, `Lifecycle`, `MessageRole`, `Tone`, `Orientation`,
 | `fab.css` | `fab` | `Fab`, `FabMenu`, `FabMenuItem` |
 | `control-group.css` | `control_group` | `ControlGroup`, `ControlGroupLabel` |
 | `toolbar.css` | `toolbar` | `Toolbar`, `ToolbarItem`, `ToolbarDivider`, `ToolbarLabel` |
-| `field.css` | `field` | `Field`, `Input`, `Textarea`, `InputGroup`, `InputAddon`, `ErrorSummary` |
+| `field.css` | `field` | `Field`, `Input`, `Textarea`, `InputGroup`, `InputAddon`, `ErrorSummary`, `Fieldset`, `FileButton` |
 | `check.css` | `check` | `Checkbox`, `Radio`, `CheckGroup`, `Switch`, `SwitchRow` |
 | `select.css` | `select` | `Select`, `SelectOption`, `SelectGroup` |
 | `slider.css` | `slider` | `Slider` |
