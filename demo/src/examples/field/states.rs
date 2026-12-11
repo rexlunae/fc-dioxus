@@ -87,7 +87,13 @@ pub fn States() -> Element {
                 Fieldset {
                     legend: rsx! { "Attachments" },
                     hint: rsx! { "Choose one or more files to attach." },
-                    FileButton { multiple: true, "Choose file" }
+                    Cluster {
+                        FileButton {
+                            multiple: true,
+                            status: rsx! { "No files chosen" },
+                            "Choose file"
+                        }
+                    }
                 }
                 Fieldset {
                     legend: rsx! { "Locked group" },

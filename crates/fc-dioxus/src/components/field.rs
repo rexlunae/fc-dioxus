@@ -515,6 +515,7 @@ pub fn Fieldset(
 
 /// An accessible file-picker button wrapping a visually-hidden `<input type="file">`.
 /// Keyboard focus on the native file input highlights the visible button label.
+/// Pass `status` to display selected filenames beside the picker in a live region.
 #[component]
 pub fn FileButton(
     #[props(default = ButtonVariant::Secondary)] variant: ButtonVariant,
@@ -522,6 +523,7 @@ pub fn FileButton(
     #[props(default)] icon_only: bool,
     #[props(default)] accept: Option<String>,
     #[props(default)] multiple: bool,
+    #[props(default)] status: Option<Element>,
     #[props(default)] availability: Availability,
     #[props(default)] onchange: Option<EventHandler<FormEvent>>,
     #[props(default)] class: Option<String>,
@@ -558,6 +560,9 @@ pub fn FileButton(
                 onchange: move |event| if let Some(onchange) = onchange { onchange.call(event); },
                 ..state_attrs,
             }
+        }
+        if let Some(status) = status {
+            span { class: FILE_BUTTON.element("status"), aria_live: "polite", {status} }
         }
     }
 }
