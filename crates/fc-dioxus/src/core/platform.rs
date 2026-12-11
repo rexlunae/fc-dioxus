@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 use std::fmt;
 
 /// Capabilities detected after mount, never used to change the initial tree.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {
     /// The host implements modal dialogs.
@@ -16,6 +17,8 @@ pub struct Capabilities {
     pub popover: bool,
     /// The host implements clipboard writes.
     pub clipboard: bool,
+    /// The host can open a native file chooser from `<input type="file">`.
+    pub file_input: bool,
 }
 
 /// A user preference the host reports through a media query. Fixed queries only, so no
@@ -430,13 +433,16 @@ impl DomBridge {
     }
     /// Detect available host APIs after mounting; SSR and native return defaults.
     pub async fn capabilities(self) -> Capabilities {
-        let eval = document::eval("return [typeof HTMLDialogElement !== 'undefined' && 'showModal' in HTMLDialogElement.prototype, 'showPopover' in HTMLElement.prototype, !!navigator.clipboard?.writeText];");
-        let (modal, popover, clipboard) =
-            eval.join::<(bool, bool, bool)>().await.unwrap_or_default();
+        let eval = document::eval("return [typeof HTMLDialogElement !== 'undefined' && 'showModal' in HTMLDialogElement.prototype, 'showPopover' in HTMLElement.prototype, !!navigator.clipboard?.writeText, typeof HTMLInputElement !== 'undefined'];");
+        let (modal, popover, clipboard, file_input) = eval
+            .join::<(bool, bool, bool, bool)>()
+            .await
+            .unwrap_or_default();
         Capabilities {
             modal,
             popover,
             clipboard,
+            file_input,
         }
     }
 }

@@ -516,6 +516,11 @@ pub fn Fieldset(
 /// An accessible file-picker button wrapping a visually-hidden `<input type="file">`.
 /// Keyboard focus on the native file input highlights the visible button label.
 /// Pass `status` to display selected filenames beside the picker in a live region.
+///
+/// On renderers whose DOM host cannot open a native file chooser (such as Blitz
+/// without `file_input` support), the control detects this after mount via
+/// [`crate::core::platform::DomBridge::capabilities`] and renders visibly disabled
+/// rather than presenting a non-functional picker.
 #[component]
 pub fn FileButton(
     #[props(default = ButtonVariant::Secondary)] variant: ButtonVariant,
@@ -530,9 +535,15 @@ pub fn FileButton(
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
-    let blocked = availability != Availability::Enabled;
-    let state_attrs = availability_attributes(&availability);
-    let onchange = availability.guard(onchange);
+    let mut host_supported = use_signal(|| true);
+    let effective = if host_supported() {
+        availability
+    } else {
+        Availability::Disabled
+    };
+    let blocked = effective != Availability::Enabled;
+    let state_attrs = availability_attributes(&effective);
+    let onchange = effective.guard(onchange);
     let look = ButtonLook {
         variant,
         size,
@@ -549,7 +560,14 @@ pub fn FileButton(
     rsx! {
         {stylesheets()}
         if use_stylesheets() { document::Stylesheet { href: assets::COMPONENTS_BUTTON_CSS } }
-        label { ..attributes,
+        label {
+            onmounted: move |_| async move {
+                let supported = crate::core::platform::DomBridge.capabilities().await.file_input;
+                if *host_supported.peek() != supported {
+                    host_supported.set(supported);
+                }
+            },
+            ..attributes,
             {children}
             input {
                 class: FILE_BUTTON.element("input"),
@@ -561,7 +579,9 @@ pub fn FileButton(
                 ..state_attrs,
             }
         }
-        if let Some(status) = status {
+        if !host_supported() {
+            span { class: FILE_BUTTON.element("status"), aria_live: "polite", "File chooser unavailable on this renderer" }
+        } else if let Some(status) = status {
             span { class: FILE_BUTTON.element("status"), aria_live: "polite", {status} }
         }
     }
