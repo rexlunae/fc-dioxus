@@ -93,6 +93,8 @@ pub const COMPONENTS: &[(&str, &str)] = &[
     ("InputGroup", "field"),
     ("InputAddon", "field"),
     ("ErrorSummary", "field"),
+    ("Fieldset", "field"),
+    ("FileButton", "field"),
     ("Choice", "field"),
     ("Disclosure", "disclosure"),
     ("ButtonGroup", "button-group"),

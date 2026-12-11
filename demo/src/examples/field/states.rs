@@ -83,6 +83,24 @@ pub fn States() -> Element {
                 ErrorSummary { title: rsx! { "There is a problem" }, heading: HeadingLevel::H3,
                     errors: vec![FieldError { field: email_field, message: "Enter an email address".into() }] }
             }
+            div { class: GRID.block(),
+                Fieldset {
+                    legend: rsx! { "Attachments" },
+                    hint: rsx! { "Choose one or more files to attach." },
+                    Cluster {
+                        FileButton {
+                            multiple: true,
+                            status: rsx! { "No files chosen" },
+                            "Choose file"
+                        }
+                    }
+                }
+                Fieldset {
+                    legend: rsx! { "Locked group" },
+                    disabled: true,
+                    FileButton { availability: Availability::Disabled, "Unavailable" }
+                }
+            }
         }
     }
 }
