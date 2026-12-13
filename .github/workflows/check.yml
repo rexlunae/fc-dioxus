@@ -37,6 +37,27 @@ jobs:
           path: |
             target/renderer-results.json
             target/screenshots/
+  gpui:
+    # future-css-gpui: its own workspace and toolchain (gpui tracks the latest stable
+    # Rust). Headless: gpui's test platform needs no GPU or display.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            crates/future-css-gpui -> target
+      - name: Install both pinned toolchains
+        run: |
+          rustup show
+          (cd crates/future-css-gpui && rustup show)
+      - name: gpui coverage, lints and tests
+        run: cargo xtask gpui
   msrv:
     runs-on: ubuntu-latest
     steps:

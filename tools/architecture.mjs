@@ -51,4 +51,20 @@ for (const path of files(root).filter(p => !p.includes("/target/") && !p.include
 for (const directory of ["crates/fc-dioxus", "crates/fc-a11y", "crates/fc-tokens", "demo", "xtask"]) {
   assert.match(readFileSync(join(root, directory, "Cargo.toml"), "utf8"), /\[lints\]\s*workspace = true/, `${directory}: inherit workspace lints`);
 }
+{
+  // future-css-gpui is its own workspace, so it states the workspace lints itself.
+  const manifest = readFileSync(join(root, "crates/future-css-gpui/Cargo.toml"), "utf8");
+  const workspace = readFileSync(join(root, "Cargo.toml"), "utf8");
+  for (const table of ["lints.rust", "lints.clippy"]) {
+    const body = text => new RegExp(String.raw`^\[${table.replace(".", "\\.")}\]\n([\s\S]*?)(?=\n\[|(?![\s\S]))`, "m").exec(text)?.[1].trim();
+    assert.ok(body(manifest)?.includes("\n"), `crates/future-css-gpui: missing [${table}]`);
+    assert.equal(body(manifest), body(workspace.replace(/\[workspace\.lints\./g, "[lints.")), `crates/future-css-gpui: [${table}] must match the workspace lints`);
+  }
+  // Colours, lengths and durations come from fc-tokens through the Theme, never literals:
+  // the gpui form of "never author CSS here".
+  for (const path of files(join(root, "crates/future-css-gpui/src/components"))) {
+    const source = readFileSync(path, "utf8");
+    assert.doesNotMatch(source, /\b(?:rgb|rgba|hsla|px|rems|rems_px)\s*\(|\b(?:red|green|blue|black|white|transparent_black)\s*\(\)|\.(?:p|m|w|h|gap|rounded|text)_\d/, `${relative(root, path)}: style values come from the Theme, not literals`);
+  }
+}
 console.log("Architecture: no local CSS, no bypassed component contracts, no text field given value:, all crates inherit safety lints.");

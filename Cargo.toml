@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/fc-dioxus", "crates/fc-a11y", "crates/fc-tokens", "demo", "xtask"]
+# Its own workspace, lockfile and toolchain: gpui needs the latest stable Rust.
+exclude = ["crates/future-css-gpui"]
 resolver = "2"
 
 [workspace.package]

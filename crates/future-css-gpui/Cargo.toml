@@ -1,0 +1,51 @@
+[package]
+name = "future-css-gpui"
+description = "future-css components for gpui, kept in parity with fc-dioxus"
+version = "0.1.0"
+edition = "2024"
+# gpui keeps no MSRV and tracks the latest stable Rust, so this crate follows the
+# toolchain pinned beside it, not the workspace's 1.88 floor.
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/rexlunae/fc-dioxus"
+authors = ["Erica Stith"]
+readme = "README.md"
+keywords = ["gpui", "components", "design-system", "future-css", "accessibility"]
+categories = ["gui"]
+
+# Its own workspace: gpui's dependency tree and toolchain stay out of the fc-dioxus
+# lockfile, so fc-dioxus keeps building on Rust 1.88.
+[workspace]
+
+[features]
+default = ["platform"]
+# gpui's default platform backends (font-kit, Wayland, X11, the Windows manifest).
+platform = ["gpui/default"]
+# Accessibility-tree snapshots for parity tests.
+testing = ["gpui/test-support", "dep:serde_json"]
+
+[dependencies]
+fc-tokens = { path = "../fc-tokens", version = "0.1.5" }
+gpui = { version = "=0.3.0", default-features = false }
+serde_json = { version = "1", optional = true }
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", default-features = false, features = ["test-support"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unreachable_pub = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+dbg_macro = "deny"
+
+[[test]]
+name = "divider"
+required-features = ["testing"]

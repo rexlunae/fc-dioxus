@@ -5,6 +5,20 @@ import { root, models, checkout, sync, verifySnapshot } from "./sync-upstream.mj
 
 const [command, ...args] = process.argv.slice(2);
 const run = (program, argv) => execFileSync(program, argv, { cwd: root, stdio: "inherit" });
+// future-css-gpui is its own workspace with its own rust-toolchain.toml, which rustup
+// only finds when cargo runs from inside it.
+const gpuiDir = join(root, "crates/future-css-gpui");
+// `cargo xtask` runs under the root toolchain, and rustup passes it down through the
+// environment, which would override that file; drop it so the crate's own toolchain wins.
+const gpuiEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !["RUSTUP_TOOLCHAIN", "RUSTC", "CARGO", "RUSTDOC"].includes(key)));
+const runGpui = argv => execFileSync("cargo", argv, { cwd: gpuiDir, stdio: "inherit", env: gpuiEnv });
+function checkGpui() {
+  run("node", ["tools/gpui-coverage.mjs"]);
+  runGpui(["fmt", "--", "--check"]);
+  runGpui(["clippy", "--all-targets", "--features", "testing", "--locked", "--", "-D", "warnings"]);
+  runGpui(["clippy", "--all-targets", "--no-default-features", "--locked", "--", "-D", "warnings"]);
+  runGpui(["test", "--features", "testing", "--locked"]);
+}
 const option = (name, fallback) => args.includes(name) ? args[args.indexOf(name) + 1] : fallback;
 const renderers = ["web", "ssr", "desktop", "mobile", "fullstack", "liveview", "native"];
 
@@ -63,6 +77,7 @@ try {
     case "sync-upstream": sync(args.includes("--check")); break;
     case "verify-snapshot": verifySnapshot(); break;
     case "demo": demo(option("--renderer", "web"), args.includes("--build-only")); break;
+    case "gpui": checkGpui(); break;
     case "browser": run("node", ["--test", "tests/browser/demo.test.mjs"]); break;
     case "models": {
       checkModels();
@@ -81,12 +96,13 @@ try {
       run("cargo", ["test", "-p", "fc-dioxus", "--features", "testing", "--locked"]);
       run("cargo", ["run", "-p", "fc-a11y", "--", "check", "upstream/fixtures.html"]);
       run("cargo", ["build", "--workspace", "--target", "wasm32-unknown-unknown", "--locked"]);
+      checkGpui();
       demo("all", true);
       run("node", ["--test", "tests/browser/demo.test.mjs"]);
       break;
     case "upstream-path": console.log(checkout()); break;
     default:
-      console.log("cargo xtask sync-upstream [--check] | verify-snapshot | models | demo --renderer <web|ssr|desktop|mobile|fullstack|liveview|native|all> [--build-only] | browser | check");
+      console.log("cargo xtask sync-upstream [--check] | verify-snapshot | models | demo --renderer <web|ssr|desktop|mobile|fullstack|liveview|native|all> [--build-only] | browser | gpui | check");
       if (command && command !== "help") process.exitCode = 1;
   }
 } catch (error) {
