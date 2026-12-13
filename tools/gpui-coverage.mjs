@@ -15,7 +15,8 @@ const sheets = [
   ...readdirSync(join(assets, "components")).filter(f => f.endsWith(".css")).map(f => `components/${f}`),
   "layout.css", "type.css", "utilities.css",
 ].sort();
-export const reviewHash = sheet => createHash("sha256").update(readFileSync(join(assets, sheet))).digest("hex").slice(0, 16);
+// Line endings are normalised so a CRLF checkout (core.autocrlf) hashes the same.
+export const reviewHash = sheet => createHash("sha256").update(readFileSync(join(assets, sheet), "utf8").replace(/\r\n/g, "\n")).digest("hex").slice(0, 16);
 
 const manifestPath = join(root, "crates/future-css-gpui/coverage.toml");
 const entries = new Map();
