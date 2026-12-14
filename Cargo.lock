@@ -2837,6 +2837,7 @@ dependencies = [
  "fc-model",
  "fc-rich-text",
  "fc-select",
+ "fc-spec",
  "fc-tokens",
  "web-sys",
 ]
@@ -2883,6 +2884,10 @@ dependencies = [
 name = "fc-select"
 version = "0.1.0"
 source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+
+[[package]]
+name = "fc-spec"
+version = "0.1.5"
 
 [[package]]
 name = "fc-tokens"

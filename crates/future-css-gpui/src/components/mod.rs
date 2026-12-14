@@ -2,4 +2,4 @@
 
 mod divider;
 
-pub use divider::{Divider, DividerInset, Orientation};
+pub use divider::{Divider, DividerInset};

@@ -48,7 +48,7 @@ for (const path of sources) {
 for (const path of files(root).filter(p => !p.includes("/target/") && !p.includes("/node_modules/") && !p.includes("/.git/"))) {
   if (path.endsWith(".css")) assert.ok(path.startsWith(join(root, "crates/fc-dioxus/assets/")), `authored CSS is forbidden: ${path}`);
 }
-for (const directory of ["crates/fc-dioxus", "crates/fc-a11y", "crates/fc-tokens", "demo", "xtask"]) {
+for (const directory of ["crates/fc-dioxus", "crates/fc-a11y", "crates/fc-spec", "crates/fc-tokens", "demo", "xtask"]) {
   assert.match(readFileSync(join(root, directory, "Cargo.toml"), "utf8"), /\[lints\]\s*workspace = true/, `${directory}: inherit workspace lints`);
 }
 {
@@ -67,4 +67,6 @@ for (const directory of ["crates/fc-dioxus", "crates/fc-a11y", "crates/fc-tokens
     assert.doesNotMatch(source, /\b(?:rgb|rgba|hsla|px|rems|rems_px)\s*\(|\b(?:red|green|blue|black|white|transparent_black)\s*\(\)|\.(?:p|m|w|h|gap|rounded|text)_\d/, `${relative(root, path)}: style values come from the Theme, not literals`);
   }
 }
+// fc-spec is what both renderers share, so it may not depend on either framework.
+assert.doesNotMatch(readFileSync(join(root, "crates/fc-spec/Cargo.toml"), "utf8"), /\[dependencies\]/, "crates/fc-spec: no dependencies; it is shared by every renderer");
 console.log("Architecture: no local CSS, no bypassed component contracts, no text field given value:, all crates inherit safety lints.");

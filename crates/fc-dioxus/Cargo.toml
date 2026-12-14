@@ -27,6 +27,7 @@ testing = ["dep:dioxus-ssr", "dep:fc-a11y", "dep:dioxus-html"]
 [dependencies]
 dioxus.workspace = true
 fc-tokens.workspace = true
+fc-spec.workspace = true
 dioxus-ssr = { workspace = true, optional = true }
 fc-a11y = { workspace = true, features = ["html"], optional = true }
 dioxus-html = { workspace = true, features = ["serialize"], optional = true }

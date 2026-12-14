@@ -11,7 +11,7 @@ each component exposes the same accessibility role and states as its fc-dioxus
 counterpart.
 
 ```rust,no_run
-use future_css_gpui::{Scheme, Theme, components::{Divider, Orientation}};
+use future_css_gpui::{Orientation, Scheme, Theme, components::Divider};
 
 fn setup(cx: &mut gpui::App) {
     Theme::install(cx, Scheme::Light);

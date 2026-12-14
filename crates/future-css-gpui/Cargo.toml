@@ -25,6 +25,7 @@ platform = ["gpui/default"]
 testing = ["gpui/test-support", "dep:serde_json"]
 
 [dependencies]
+fc-spec = { path = "../fc-spec", version = "0.1.5" }
 fc-tokens = { path = "../fc-tokens", version = "0.1.5" }
 gpui = { version = "=0.3.0", default-features = false }
 serde_json = { version = "1", optional = true }

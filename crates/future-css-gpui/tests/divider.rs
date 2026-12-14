@@ -1,11 +1,7 @@
 //! Divider exposes the same semantics as fc-dioxus's: a separator with an orientation.
 #![forbid(unsafe_code)]
 
-use future_css_gpui::{
-    Scheme, Theme,
-    components::{Divider, Orientation},
-    testing::a11y_snapshot,
-};
+use future_css_gpui::{Orientation, Scheme, Theme, components::Divider, testing::a11y_snapshot};
 use gpui::{Context, IntoElement, Render, TestAppContext, Window, div, prelude::*};
 
 struct Fixture;
