@@ -91,7 +91,7 @@
     "crates/fc-dioxus/assets/js/selection.js": "f754263b1a8b727e9e8a07bc7eb1e89a191871dc1a7d42ecafeb140f0e2ca0cd",
     "crates/fc-dioxus/assets/js/urls.js": "5880e7db39a9677fd50ce3d5a0abc12ecdd406253e083a29af5c0e46352ef078",
     "crates/fc-dioxus/assets/js/toolbar.js": "e24c286e1c294619f9b5d77551f8dcc7205c0c41ef043df2d6cc281b795ff0fd",
-    "crates/fc-tokens/src/generated.rs": "b0042637e94c3c094dfdd7032f1b1e2384e1d56086b614cc804c1825ff0c043d",
+    "crates/fc-tokens/src/generated.rs": "39983eebb277f753f64bdd9922f29c0313b8b7086a097687dbfe6cb73412f58b",
     "crates/fc-dioxus/src/core/icons.rs": "7e87743805c96e440052d65864a0b1ef882d7af181040bb5733e5ce7b51028d0",
     "crates/fc-dioxus/src/core/assets.rs": "e8d03ebbd355a89e26560a89065e263666a1e3910da3af7983f35d18306e2096"
   }

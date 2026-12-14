@@ -1,0 +1,69 @@
+# gpui port status of every upstream stylesheet fc-dioxus wraps. Checked by
+# tools/gpui-coverage.mjs in cargo xtask check. `reviewed` is the first 16 hex digits
+# of the sha256 of the CSS the port was last checked against.
+"components/agent-status.css" = { status = "pending", reason = "not started" }
+"components/alert.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/app.css" = { status = "pending", reason = "not started" }
+"components/approval.css" = { status = "pending", reason = "not started" }
+"components/avatar.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/badge.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/breadcrumb.css" = { status = "pending", reason = "not started" }
+"components/button-group.css" = { status = "pending", reason = "not started" }
+"components/button.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/card.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/carousel.css" = { status = "pending", reason = "not started" }
+"components/chat.css" = { status = "pending", reason = "not started" }
+"components/check.css" = { status = "pending", reason = "not started" }
+"components/citation.css" = { status = "pending", reason = "not started" }
+"components/code.css" = { status = "pending", reason = "not started" }
+"components/composer.css" = { status = "pending", reason = "not started" }
+"components/context-strip.css" = { status = "pending", reason = "not started" }
+"components/control-group.css" = { status = "pending", reason = "not started" }
+"components/datepicker.css" = { status = "pending", reason = "not started" }
+"components/description-list.css" = { status = "pending", reason = "not started" }
+"components/device-auth.css" = { status = "pending", reason = "not started" }
+"components/dialog.css" = { status = "pending", reason = "not started" }
+"components/diff.css" = { status = "pending", reason = "not started" }
+"components/disclosure.css" = { status = "pending", reason = "not started" }
+"components/divider.css" = { status = "done", reviewed = "f21bc936963bd9a8" }
+"components/editor.css" = { status = "pending", reason = "not started" }
+"components/empty-state.css" = { status = "pending", reason = "not started" }
+"components/fab.css" = { status = "pending", reason = "not started" }
+"components/field.css" = { status = "pending", reason = "not started" }
+"components/form-variants.css" = { status = "pending", reason = "not started" }
+"components/git.css" = { status = "pending", reason = "not started" }
+"components/grid.css" = { status = "pending", reason = "not started" }
+"components/icon.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/list.css" = { status = "pending", reason = "not started" }
+"components/loading.css" = { status = "pending", reason = "not started" }
+"components/masthead.css" = { status = "pending", reason = "not started" }
+"components/menu.css" = { status = "pending", reason = "not started" }
+"components/metric.css" = { status = "pending", reason = "not started" }
+"components/multiselect.css" = { status = "pending", reason = "not started" }
+"components/nav.css" = { status = "pending", reason = "not started" }
+"components/navbar.css" = { status = "pending", reason = "not started" }
+"components/pagination.css" = { status = "pending", reason = "not started" }
+"components/popover.css" = { status = "pending", reason = "not started" }
+"components/reasoning.css" = { status = "pending", reason = "not started" }
+"components/search.css" = { status = "pending", reason = "not started" }
+"components/segmented.css" = { status = "pending", reason = "not started" }
+"components/select.css" = { status = "pending", reason = "not started" }
+"components/slider.css" = { status = "pending", reason = "not started" }
+"components/spinner.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/split-button.css" = { status = "pending", reason = "not started" }
+"components/splitter.css" = { status = "pending", reason = "not started" }
+"components/steps.css" = { status = "pending", reason = "not started" }
+"components/suggestion.css" = { status = "pending", reason = "not started" }
+"components/table.css" = { status = "pending", reason = "not started" }
+"components/tabs.css" = { status = "pending", reason = "not started" }
+"components/terminal.css" = { status = "pending", reason = "not started" }
+"components/theme-picker.css" = { status = "pending", reason = "not started" }
+"components/toast.css" = { status = "pending", reason = "not started" }
+"components/tool-call.css" = { status = "pending", reason = "not started" }
+"components/toolbar.css" = { status = "pending", reason = "not started" }
+"components/transfer.css" = { status = "pending", reason = "not started" }
+"components/user-prompt.css" = { status = "pending", reason = "not started" }
+"components/webview.css" = { status = "pending", reason = "not started" }
+"layout.css" = { status = "pending", reason = "not started" }
+"type.css" = { status = "pending", reason = "not started" }
+"utilities.css" = { status = "pending", reason = "not started" }

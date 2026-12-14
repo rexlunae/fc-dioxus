@@ -5,7 +5,9 @@
 #![forbid(unsafe_code)]
 
 mod generated;
+mod value;
 pub use generated::Token;
+pub use value::{Easing, Font, Length, Rgba, Shadow, Value};
 
 /// The schemes represented in upstream's token JSON.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
