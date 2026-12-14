@@ -142,6 +142,11 @@ The plan is in the
   with a reason. `tools/gpui-coverage.mjs` fails on a missing line and on a done port
   whose CSS changed upstream since its review, so an upstream bump lists the gpui ports
   to revisit.
+- **Shared behaviour lives in `crates/fc-spec`.** Orientation, reading direction, the
+  navigation `Key`, and the small TypeScript ports (date, sort, splitter, roving focus,
+  frame URLs, context strip) are there, with no dependencies. fc-dioxus's `behavior`
+  modules re-export them and adapt Dioxus key events; the gpui crate adapts gpui's. A
+  behaviour used by both renderers is written once, in fc-spec.
 - Upstream first and the other invariants apply here as they do to fc-dioxus.
 
 ---
@@ -181,7 +186,8 @@ The plan is in the
   what it replaces and what it adds to compile time and binary size. Dioxus, `dioxus-ssr`
   (dev), `web-sys` (feature `web`), the upstream model crates, and this workspace's own
   crates are the expected set.
-  `fc-a11y` and `fc-tokens` depend on no part of Dioxus.
+  `fc-a11y`, `fc-spec` and `fc-tokens` depend on no part of Dioxus; `fc-spec` has no
+  dependencies at all.
 - **Comments explain why**, as upstream requires. Every public item has a doc comment;
   doc examples compile (`cargo test --doc`).
 
@@ -293,8 +299,9 @@ A rule without a false-positive test will be switched off by the first team it a
 
 Substantial logic belongs upstream: file the issue, and port it into the upstream model
 crate where it belongs, or a new upstream crate following upstream's Phase A pattern, with
-its parity test there. Only small, Dioxus-shaped behaviour (a sort comparator, a toast
-queue) is ported into `fc-dioxus::behavior`, with a parity test here against upstream's
+its parity test there. Only small behaviour (a sort comparator, a toast queue) is ported here: into
+`crates/fc-spec` when it is framework-neutral, so both renderers share it, or
+`fc-dioxus::behavior` when it needs Dioxus, with a parity test here against upstream's
 TypeScript at the pinned revision.
 
 ### An upstream bump

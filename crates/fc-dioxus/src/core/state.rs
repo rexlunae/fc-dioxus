@@ -3,16 +3,7 @@
 use super::id::Id;
 use dioxus::prelude::EventHandler;
 
-/// The orientation of a component.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum Orientation {
-    /// A horizontal separator or row.
-    #[default]
-    Horizontal,
-    /// A vertical separator or column.
-    Vertical,
-}
+pub use fc_spec::Orientation;
 
 /// Whether a control can be activated, and whether it remains discoverable.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]

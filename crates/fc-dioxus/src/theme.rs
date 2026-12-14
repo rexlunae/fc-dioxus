@@ -338,26 +338,7 @@ pub enum Brand {
     /// The forest palette.
     Forest,
 }
-/// Inline text direction.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum Direction {
-    /// Left to right.
-    #[default]
-    Ltr,
-    /// Right to left.
-    Rtl,
-}
-impl Direction {
-    /// HTML's `dir` value.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Ltr => "ltr",
-            Self::Rtl => "rtl",
-        }
-    }
-}
+pub use fc_spec::Direction;
 /// Whether components inject their generated upstream stylesheet assets.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stylesheets {

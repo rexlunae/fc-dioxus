@@ -1,18 +1,7 @@
 //! A thematic break or a vertical separator, matching upstream's divider.css.
 
-use crate::{ActiveTheme, Token};
+use crate::{ActiveTheme, Orientation, Token};
 use gpui::{App, ElementId, IntoElement, RenderOnce, Role, Window, div, prelude::*};
-
-/// Which way a divider runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-#[non_exhaustive]
-pub enum Orientation {
-    /// A horizontal rule between blocks.
-    #[default]
-    Horizontal,
-    /// A vertical rule between items in a row.
-    Vertical,
-}
 
 /// Inset of a horizontal divider (`fc-divider--inset`, `fc-divider--middle`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -76,41 +65,39 @@ impl RenderOnce for Divider {
             .border_color(theme.color(Token::ColorBorderSubtle));
         // gpui has no logical properties or layout direction yet, so inline-start is
         // the left edge. Mirroring for right-to-left is tracked in the coverage manifest.
-        match self.orientation {
-            Orientation::Horizontal => {
-                el = el.aria_orientation(gpui::Orientation::Horizontal);
-                if let Some(rule) = rule {
-                    el = el.border_t(rule);
-                }
-                if let Some(space) = space {
-                    el = el.my(space);
-                }
-                match self.inset {
-                    DividerInset::None => {}
-                    DividerInset::Inset => {
-                        if let Some(inset) = theme.length(Token::Space12) {
-                            el = el.ml(inset);
-                        }
-                    }
-                    DividerInset::Middle => {
-                        if let Some(inset) = theme.length(Token::Space4) {
-                            el = el.mx(inset);
-                        }
-                    }
-                }
+        if self.orientation == Orientation::Vertical {
+            el = el.aria_orientation(gpui::Orientation::Vertical);
+            if let Some(rule) = rule {
+                el = el.border_l(rule);
             }
-            Orientation::Vertical => {
-                el = el.aria_orientation(gpui::Orientation::Vertical);
-                if let Some(rule) = rule {
-                    el = el.border_l(rule);
+            if let Some(space) = space {
+                el = el.mx(space);
+            }
+            // The CSS keeps a vertical rule at least 1em tall; the body size is
+            // what 1em is for a divider in a row of body text.
+            if let Some(min) = theme.length(Token::FontSizeMd) {
+                el = el.min_h(min);
+            }
+        } else {
+            // Horizontal, and the default for any orientation fc-spec adds later.
+            el = el.aria_orientation(gpui::Orientation::Horizontal);
+            if let Some(rule) = rule {
+                el = el.border_t(rule);
+            }
+            if let Some(space) = space {
+                el = el.my(space);
+            }
+            match self.inset {
+                DividerInset::None => {}
+                DividerInset::Inset => {
+                    if let Some(inset) = theme.length(Token::Space12) {
+                        el = el.ml(inset);
+                    }
                 }
-                if let Some(space) = space {
-                    el = el.mx(space);
-                }
-                // The CSS keeps a vertical rule at least 1em tall; the body size is
-                // what 1em is for a divider in a row of body text.
-                if let Some(min) = theme.length(Token::FontSizeMd) {
-                    el = el.min_h(min);
+                DividerInset::Middle => {
+                    if let Some(inset) = theme.length(Token::Space4) {
+                        el = el.mx(inset);
+                    }
                 }
             }
         }

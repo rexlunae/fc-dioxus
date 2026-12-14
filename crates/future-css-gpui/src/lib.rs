@@ -21,5 +21,6 @@ pub mod components;
 pub mod testing;
 mod theme;
 
+pub use fc_spec::{Direction, Orientation};
 pub use fc_tokens::{Scheme, Token};
 pub use theme::{ActiveTheme, Theme};

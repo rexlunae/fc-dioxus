@@ -1,0 +1,15 @@
+[package]
+name = "fc-spec"
+description = "Framework-neutral vocabulary and behaviour shared by the future-css Rust renderers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "README.md"
+keywords = ["future-css", "components", "accessibility", "keyboard"]
+categories = ["gui"]
+
+[lints]
+workspace = true
