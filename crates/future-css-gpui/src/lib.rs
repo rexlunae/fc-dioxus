@@ -17,10 +17,14 @@
 #![forbid(unsafe_code)]
 
 pub mod components;
+pub(crate) mod core;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod theme;
 
-pub use fc_spec::{Direction, Orientation};
-pub use fc_tokens::{Scheme, Token};
+pub use fc_spec::{
+    AccessibleName, Alt, ClipMode, Clipped, Direction, EmptyName, HeadingLevel, Lifecycle,
+    MessageRole, Orientation,
+};
+pub use fc_tokens::{Contrast, Design, IconName, Palette, Scheme, ThemeToken, Token};
 pub use theme::{ActiveTheme, Theme};

@@ -917,6 +917,7 @@ dependencies = [
 name = "future-css-gpui"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
  "fc-context-menu",
  "fc-core",
  "fc-diff",

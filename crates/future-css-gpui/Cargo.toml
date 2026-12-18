@@ -25,6 +25,7 @@ platform = ["gpui/default"]
 testing = ["gpui/test-support", "dep:serde_json"]
 
 [dependencies]
+accesskit = "0.24"
 fc-spec = { path = "../fc-spec", version = "0.1.5" }
 fc-tokens = { path = "../fc-tokens", version = "0.1.5" }
 gpui = { version = "=0.3.0", default-features = false }
@@ -61,4 +62,8 @@ dbg_macro = "deny"
 
 [[test]]
 name = "divider"
+required-features = ["testing"]
+
+[[test]]
+name = "theme_and_core"
 required-features = ["testing"]
