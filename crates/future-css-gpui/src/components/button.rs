@@ -6,22 +6,23 @@ use crate::{
     core::{
         a11y::{NodeExtras, with_node_extras},
         icons::icon_svg_colored,
-        keys::activation_button,
+        keys::{ClickCallback, attach_blocked_guards, attach_click_activation, attach_tab_focus},
         styling::{
             BUTTON_SECONDARY_HOVER_BORDER_MIX, BUTTON_SUBTLE_ACTIVE_OVERLAY_SCALE, ICON_SIZE_MD_EM,
             focus_ring_shadows, hover_overlay_opacity, line_height, mix, pad_block, pad_inline,
             pressed_overlay_opacity, row_direction, scaled_length, transparent_color, zero_length,
         },
+        surface::{SurfaceContext, active_surface},
     },
 };
 use gpui::{
-    AbsoluteLength, AnyElement, App, Bounds, BoxShadow, ClickEvent, Div, ElementId, FocusHandle,
-    Hsla, IntoElement, KeyboardClickEvent, MouseButton, Refineable, RenderOnce, Role, SharedString,
-    Stateful, StyleRefinement, Styled, Window, div, prelude::*,
+    AbsoluteLength, AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Hsla,
+    IntoElement, Refineable, RenderOnce, Role, SharedString, Stateful, StyleRefinement, Styled,
+    Window, div, prelude::*,
 };
 use std::rc::Rc;
 
-type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type ClickHandler = ClickCallback;
 
 /// Visual styles for [`Button`] and [`IconButton`], matching `.fc-btn--*` in `button.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -83,6 +84,10 @@ impl ButtonVariant {
     /// Resolves rest, hover, and active token colours and shadows in `theme`.
     #[must_use]
     pub fn palette(self, theme: Theme) -> ButtonPalette {
+        self.palette_in_surface(theme, SurfaceContext::default_for(theme))
+    }
+
+    pub(crate) fn palette_in_surface(self, theme: Theme, surface: SurfaceContext) -> ButtonPalette {
         let hover_alpha = hover_overlay_opacity(theme);
         let pressed_alpha = pressed_overlay_opacity(theme);
         let clear = transparent_color();
@@ -109,17 +114,17 @@ impl ButtonVariant {
                 }
             }
             Self::Ghost => {
-                let fg = theme.color(Token::ColorTextDefault);
+                let ghost = surface.ghost_button_colors(theme);
                 ButtonPalette {
                     bg: clear,
-                    fg,
+                    fg: ghost.rest_ink,
                     border: clear,
                     shadows: Vec::new(),
-                    hover_bg: mix(clear, fg, hover_alpha),
-                    hover_fg: fg,
+                    hover_bg: ghost.hover_surface,
+                    hover_fg: ghost.hover_ink,
                     hover_border: clear,
-                    active_bg: mix(clear, fg, pressed_alpha),
-                    active_fg: fg,
+                    active_bg: ghost.active_surface,
+                    active_fg: ghost.active_ink,
                     active_border: clear,
                     active_shadows: Vec::new(),
                 }
@@ -163,19 +168,18 @@ impl ButtonVariant {
                 }
             }
             Self::Subtle => {
-                let fg = theme.color(Token::ColorTextDefault);
-                let active_alpha =
-                    (pressed_alpha * BUTTON_SUBTLE_ACTIVE_OVERLAY_SCALE).clamp(0.0, 1.0);
+                let subtle =
+                    surface.subtle_button_colors(theme, BUTTON_SUBTLE_ACTIVE_OVERLAY_SCALE);
                 ButtonPalette {
-                    bg: mix(clear, fg, hover_alpha),
-                    fg,
+                    bg: subtle.surface,
+                    fg: subtle.ink,
                     border: clear,
                     shadows: Vec::new(),
-                    hover_bg: mix(clear, fg, pressed_alpha),
-                    hover_fg: fg,
+                    hover_bg: subtle.hover_surface,
+                    hover_fg: subtle.ink,
                     hover_border: clear,
-                    active_bg: mix(clear, fg, active_alpha),
-                    active_fg: fg,
+                    active_bg: subtle.active_surface,
+                    active_fg: subtle.ink,
                     active_border: clear,
                     active_shadows: Vec::new(),
                 }
@@ -399,7 +403,6 @@ impl ButtonRenderSpec {
         content: ButtonContent,
         size: ButtonSize,
         busy: bool,
-        fg: Hsla,
         theme: Theme,
     ) -> Div {
         let direction = theme.direction();
@@ -427,7 +430,6 @@ impl ButtonRenderSpec {
                 (id.clone(), "leading-icon").into(),
                 icon,
                 icon_len,
-                fg,
                 direction,
             ));
         }
@@ -439,7 +441,6 @@ impl ButtonRenderSpec {
                 (id.clone(), "trailing-icon").into(),
                 icon,
                 icon_len,
-                fg,
                 direction,
             ));
         }
@@ -477,85 +478,30 @@ impl ButtonRenderSpec {
                 }
             });
 
-        if let Some(handler) = on_click {
-            let click_handler = Rc::clone(&handler);
-            let key_handler = handler;
-            interactive_el
-                .on_click(move |event, window, cx| {
-                    // Keyboard activation is handled via `on_key_down` + `core::keys`
-                    // so key-down + key-up never double-fires.
-                    if matches!(event, ClickEvent::Keyboard(_)) {
-                        return;
-                    }
-                    cx.stop_propagation();
-                    click_handler(event, window, cx);
-                })
-                .on_key_down(move |event, window, cx| {
-                    if let Some(button) = activation_button(event) {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                        let click = ClickEvent::Keyboard(KeyboardClickEvent {
-                            button,
-                            bounds: Bounds::default(),
-                        });
-                        key_handler(&click, window, cx);
-                    }
-                })
-        } else {
-            interactive_el
-                .on_click(|event, _, cx| {
-                    if !matches!(event, ClickEvent::Keyboard(_)) {
-                        cx.stop_propagation();
-                    }
-                })
-                .on_key_down(|event, window, cx| {
-                    if activation_button(event).is_some() {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    }
-                })
-        }
-    }
-
-    fn attach_blocked_guards(mut interactive_el: Stateful<Div>, disabled: bool) -> Stateful<Div> {
-        if disabled {
-            // Disabled controls are not focusable; swallow mouse-down too so clicking
-            // one inside an interactive Card neither focuses nor presses the card.
-            interactive_el = interactive_el.on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            });
-        }
-        interactive_el
-            .on_mouse_up(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
-            .on_key_down(|event, window, cx| {
-                if activation_button(event).is_some() {
-                    window.prevent_default();
-                    cx.stop_propagation();
-                }
-            })
+        attach_click_activation(interactive_el, on_click)
     }
 
     fn render_element(self, cx: &mut App) -> AnyElement {
         let theme = cx.fc_theme();
+        let surface = active_surface(cx, theme);
         let focusable = !self.extras.disabled;
         let interactive = !self.extras.disabled && !self.extras.busy;
-        let palette = self.variant.palette(theme);
+        let palette = self.variant.palette_in_surface(theme, surface);
         let extras = self.extras;
 
-        let (el, fg) = self.build_chrome(theme, &palette);
-        let mut el = Self::populate_children(
-            el,
+        let (el, _fg) = self.build_chrome(theme, &palette);
+        #[cfg(feature = "testing")]
+        crate::core::surface::record_resolved_text_color(
+            cx,
             &self.id,
-            self.content,
-            self.size,
-            extras.busy,
-            fg,
-            theme,
+            if extras.disabled {
+                theme.color(Token::ColorDisabledFg)
+            } else {
+                palette.fg
+            },
         );
+        let mut el =
+            Self::populate_children(el, &self.id, self.content, self.size, extras.busy, theme);
         el.style().refine(&self.refinement);
 
         let id_for_debug = self.id.clone();
@@ -572,11 +518,7 @@ impl ButtonRenderSpec {
                 accesskit::Toggled::False
             });
         }
-        if let Some(handle) = self.focus_handle.as_ref() {
-            interactive_el = interactive_el.track_focus(handle);
-        } else if focusable {
-            interactive_el = interactive_el.focusable().tab_stop(true);
-        }
+        interactive_el = attach_tab_focus(interactive_el, self.focus_handle.as_ref(), focusable);
         if focusable {
             let focus_ring = focus_ring_shadows(theme);
             let focus_border = theme.color(Token::ColorFocusRing);
@@ -586,7 +528,7 @@ impl ButtonRenderSpec {
         interactive_el = if interactive {
             Self::attach_interactions(interactive_el, palette, self.on_click)
         } else {
-            Self::attach_blocked_guards(interactive_el, extras.disabled)
+            attach_blocked_guards(interactive_el, extras.disabled)
         };
 
         with_node_extras(interactive_el, extras).into_any_element()
@@ -597,7 +539,6 @@ fn button_icon_slot(
     id: ElementId,
     icon: IconName,
     size: AbsoluteLength,
-    color: Hsla,
     direction: crate::Direction,
 ) -> Stateful<Div> {
     let id_for_debug = id.clone();
@@ -608,7 +549,7 @@ fn button_icon_slot(
         .items_center()
         .justify_center()
         .flex_shrink_0()
-        .child(icon_svg_colored(icon, size, Some(color), direction))
+        .child(icon_svg_colored(icon, size, None, direction))
 }
 
 /// An interactive button with label, optional icons, busy indicator, and full

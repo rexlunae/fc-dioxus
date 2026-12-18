@@ -517,3 +517,186 @@ fn truncated_text_and_heading_shrink_inside_constrained_flex_row(cx: &mut TestAp
     assert_eq!(clamp_text_sib_x, Some(px(80.0)));
     assert_eq!(trunc_heading_sib_x, Some(px(80.0)));
 }
+
+// ---- Finding 4: SidebarLayout::sidebar_end narrow wrap and wide LTR/RTL ----
+
+struct SidebarEndFixture {
+    width: gpui::Pixels,
+    sidebar_end: bool,
+}
+
+impl Render for SidebarEndFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().w(self.width).child(
+            SidebarLayout::new()
+                .sidebar_end(self.sidebar_end)
+                .sidebar_basis(gpui::AbsoluteLength::Pixels(px(240.0)))
+                .sidebar(
+                    div()
+                        .debug_selector(|| "sb-side".to_owned())
+                        .h(px(30.0))
+                        .child("Sidebar"),
+                )
+                .main(
+                    div()
+                        .debug_selector(|| "sb-main".to_owned())
+                        .h(px(40.0))
+                        .child("Main content area"),
+                ),
+        )
+    }
+}
+
+#[gpui::test]
+fn sidebar_layout_sidebar_end_places_main_first_on_narrow_wrap_and_mirrors_wide(
+    cx: &mut TestAppContext,
+) {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        cx.update(|cx| Theme::install(cx, Scheme::Light));
+        cx.update(|cx| Theme::set_direction(cx, direction));
+
+        // Wide viewport (640px > 240px sidebar basis): both columns share row 1.
+        let (_wide_end_v, wide_end) = cx.add_window_view(|_, _| SidebarEndFixture {
+            width: px(640.0),
+            sidebar_end: true,
+        });
+        wide_end.run_until_parked();
+        let side = wide_end.debug_bounds("sb-side");
+        let main = wide_end.debug_bounds("sb-main");
+        assert!(side.is_some() && main.is_some());
+        if let (Some(side), Some(main)) = (side, main) {
+            assert_eq!(
+                side.origin.y, main.origin.y,
+                "wide sidebar_end(true) should sit side-by-side in {direction:?}: {side:?} vs {main:?}"
+            );
+            if direction == Direction::Ltr {
+                assert!(
+                    main.origin.x < side.origin.x,
+                    "LTR wide sidebar_end(true) places main left of sidebar: {main:?} vs {side:?}"
+                );
+            } else {
+                assert!(
+                    main.origin.x > side.origin.x,
+                    "RTL wide sidebar_end(true) places main right of sidebar: {main:?} vs {side:?}"
+                );
+            }
+        }
+
+        // Narrow viewport (180px < 240px sidebar basis): sidebar_end(true) must keep main on top.
+        let (_narrow_end_v, narrow_end) = cx.add_window_view(|_, _| SidebarEndFixture {
+            width: px(180.0),
+            sidebar_end: true,
+        });
+        narrow_end.run_until_parked();
+        let side = narrow_end.debug_bounds("sb-side");
+        let main = narrow_end.debug_bounds("sb-main");
+        assert!(side.is_some() && main.is_some());
+        if let (Some(side), Some(main)) = (side, main) {
+            assert!(
+                main.origin.y < side.origin.y,
+                "narrow wrap with sidebar_end(true) must keep main above sidebar in {direction:?}: {main:?} vs {side:?}"
+            );
+        }
+
+        // Control: narrow wrap with sidebar_end(false) places sidebar on top.
+        let (_narrow_start_v, narrow_start) = cx.add_window_view(|_, _| SidebarEndFixture {
+            width: px(180.0),
+            sidebar_end: false,
+        });
+        narrow_start.run_until_parked();
+        let side = narrow_start.debug_bounds("sb-side");
+        let main = narrow_start.debug_bounds("sb-main");
+        assert!(side.is_some() && main.is_some());
+        if let (Some(side), Some(main)) = (side, main) {
+            assert!(
+                side.origin.y < main.origin.y,
+                "narrow wrap with sidebar_end(false) places sidebar above main in {direction:?}: {side:?} vs {main:?}"
+            );
+        }
+    }
+}
+
+// ---- Finding 5: Clamp and RTL GridAuto::columns min_w(0) shrinking ----
+
+struct ClampAndGridShrinkFixture;
+
+impl Render for ClampAndGridShrinkFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .w(px(120.0))
+                    .flex()
+                    .flex_row()
+                    .child(
+                        Clamp::new(
+                            "VeryLongUnbreakableStringInsideClampComponentThatMustShrinkInFlexRow",
+                        )
+                        .id("clamp-comp")
+                        .lines(ClampLines::Two),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "clamp-comp-sibling".to_owned())
+                            .w(px(40.0))
+                            .h(px(16.0))
+                            .flex_shrink_0(),
+                    ),
+            )
+            .child(
+                GridAuto::new()
+                    .columns(2)
+                    .gap(GridAutoGap::S0)
+                    .w(px(200.0))
+                    .child(
+                        Text::new(
+                            "VeryLongUnbreakableTokenInsideGridCellThatShouldNotExpandColumnWidth",
+                        )
+                        .id("grid-shrink-0")
+                        .truncate(true),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "grid-shrink-1".to_owned())
+                            .h(px(20.0))
+                            .child("Col 2"),
+                    ),
+            )
+    }
+}
+
+#[gpui::test]
+fn clamp_and_grid_auto_columns_shrink_without_overflow_in_ltr_and_rtl(cx: &mut TestAppContext) {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        cx.update(|cx| Theme::install(cx, Scheme::Light));
+        cx.update(|cx| Theme::set_direction(cx, direction));
+        let (_view, view_cx) = cx.add_window_view(|_, _| ClampAndGridShrinkFixture);
+        view_cx.run_until_parked();
+
+        let clamp_sibling = view_cx.debug_bounds("clamp-comp-sibling");
+        assert!(clamp_sibling.is_some());
+        if let Some(sib) = clamp_sibling {
+            assert_eq!(
+                sib.origin.x,
+                px(80.0),
+                "Clamp sibling must sit at x=80 inside 120px row in {direction:?}: {sib:?}"
+            );
+        }
+
+        let col0 = view_cx.debug_bounds("grid-shrink-0");
+        let col1 = view_cx.debug_bounds("grid-shrink-1");
+        assert!(col0.is_some() && col1.is_some());
+        if let (Some(c0), Some(c1)) = (col0, col1) {
+            assert!(
+                c0.size.width <= px(100.0),
+                "GridAuto::columns(2) cell 0 must shrink to <= 100px in {direction:?}: {c0:?}"
+            );
+            assert!(
+                c1.size.width <= px(100.0),
+                "GridAuto::columns(2) cell 1 must stay <= 100px in {direction:?}: {c1:?}"
+            );
+        }
+    }
+}

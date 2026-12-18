@@ -6,6 +6,7 @@ use crate::{
     core::{
         icons::icon_svg_colored,
         styling::{ICON_SIZE_LG_EM, ICON_SIZE_MD_EM, ICON_SIZE_SM_EM, scaled_length},
+        surface::active_surface,
     },
 };
 use gpui::{
@@ -126,9 +127,10 @@ impl RenderOnce for Icon {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
+        let surface = active_surface(cx, theme);
         let resolved_color = self
             .color
-            .or_else(|| self.tone.and_then(|tone| tone.color(theme)));
+            .or_else(|| self.tone.and_then(|tone| tone.color_in_surface(surface)));
 
         let mut el = div().flex().items_center().justify_center().flex_shrink_0();
         if let Some(size) = self.size.length(theme) {

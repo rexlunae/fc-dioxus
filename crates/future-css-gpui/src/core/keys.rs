@@ -1,6 +1,15 @@
-//! Maps gpui keystrokes to [`fc_spec::Key`].
+//! Maps gpui keystrokes to [`fc_spec::Key`] and provides shared focus/activation
+//! wiring for interactive controls.
 
 #![allow(dead_code, reason = "used by interactive components in Phase 1+")]
+
+use gpui::{
+    App, Bounds, ClickEvent, Div, FocusHandle, InteractiveElement as _, KeyboardClickEvent,
+    MouseButton, Stateful, StatefulInteractiveElement as _, Window,
+};
+use std::rc::Rc;
+
+pub(crate) type ClickCallback = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Converts a gpui [`Keystroke`](gpui::Keystroke) to the framework-neutral
 /// [`fc_spec::Key`] used by shared navigation helpers, or `None` if unhandled.
@@ -35,6 +44,95 @@ pub(crate) fn activation_button(event: &gpui::KeyDownEvent) -> Option<gpui::Keyb
         fc_spec::Key::Space => Some(gpui::KeyboardButton::Space),
         _ => None,
     }
+}
+
+/// Attaches keyboard-reachable focus when `focusable` is `true`, ensuring any
+/// explicit `FocusHandle` participates in Tab navigation, and omits focus
+/// tracking entirely when `focusable` is `false` (disabled controls).
+pub(crate) fn attach_tab_focus(
+    el: Stateful<Div>,
+    focus_handle: Option<&FocusHandle>,
+    focusable: bool,
+) -> Stateful<Div> {
+    if !focusable {
+        return el;
+    }
+    if let Some(handle) = focus_handle {
+        let handle = handle.clone().tab_stop(true);
+        el.track_focus(&handle)
+    } else {
+        el.focusable().tab_stop(true)
+    }
+}
+
+/// Attaches pointer click and `Enter`/`Space` keyboard activation with
+/// propagation stopped so nested interactive controls do not activate parents.
+pub(crate) fn attach_click_activation(
+    el: Stateful<Div>,
+    handler: Option<ClickCallback>,
+) -> Stateful<Div> {
+    if let Some(handler) = handler {
+        let click_handler = Rc::clone(&handler);
+        let key_handler = handler;
+        el.on_click(move |event, window, cx| {
+            // Keyboard activation is handled via `on_key_down` + `core::keys`
+            // so key-down + key-up never double-fires.
+            if matches!(event, ClickEvent::Keyboard(_)) {
+                return;
+            }
+            cx.stop_propagation();
+            click_handler(event, window, cx);
+        })
+        .on_key_down(move |event, window, cx| {
+            if let Some(button) = activation_button(event) {
+                window.prevent_default();
+                cx.stop_propagation();
+                let click = ClickEvent::Keyboard(KeyboardClickEvent {
+                    button,
+                    bounds: Bounds::default(),
+                });
+                key_handler(&click, window, cx);
+            }
+        })
+    } else {
+        el.on_click(|event, _, cx| {
+            if !matches!(event, ClickEvent::Keyboard(_)) {
+                cx.stop_propagation();
+            }
+        })
+        .on_key_down(|event, window, cx| {
+            if activation_button(event).is_some() {
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        })
+    }
+}
+
+/// Blocks pointer and activation-key propagation on disabled or busy controls
+/// so nested blocked controls do not leak clicks or focus to enclosing cards.
+pub(crate) fn attach_blocked_guards(
+    mut el: Stateful<Div>,
+    block_mouse_down: bool,
+) -> Stateful<Div> {
+    if block_mouse_down {
+        // Disabled controls are not focusable; swallow mouse-down too so clicking
+        // one inside an interactive parent neither focuses nor presses the parent.
+        el = el.on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation();
+        });
+    }
+    el.on_mouse_up(MouseButton::Left, |_, window, cx| {
+        window.prevent_default();
+        cx.stop_propagation();
+    })
+    .on_key_down(|event, window, cx| {
+        if activation_button(event).is_some() {
+            window.prevent_default();
+            cx.stop_propagation();
+        }
+    })
 }
 
 #[cfg(test)]

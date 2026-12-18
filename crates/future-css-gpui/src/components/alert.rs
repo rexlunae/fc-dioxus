@@ -6,22 +6,22 @@ use crate::{
     core::{
         a11y::{NodeExtras, with_node_extras},
         icons::icon_svg_colored,
-        keys::activation_button,
+        keys::{ClickCallback, attach_click_activation, attach_tab_focus},
         styling::{
             ALERT_BORDER_MIX, ALERT_DISMISS_HOVER_MIX, focus_ring_shadows, inset_start,
             line_height, mix, pad_start, row_direction, scaled_length, text_start,
             transparent_color, zero_length,
         },
+        surface::{SurfaceContext, SurfaceScope},
     },
 };
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Div, ElementId, FocusHandle, Hsla, IntoElement,
-    KeyboardClickEvent, Refineable, RenderOnce, Role, SharedString, Stateful, StyleRefinement,
-    Styled, Window, div, prelude::*,
+    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, Hsla, IntoElement, Refineable,
+    RenderOnce, Role, SharedString, Stateful, StyleRefinement, Styled, Window, div, prelude::*,
 };
 use std::rc::Rc;
 
-type DismissHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type DismissHandler = ClickCallback;
 
 /// Semantic tone for [`Alert`], matching `.fc-alert` and `.fc-alert--*` in `alert.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -303,47 +303,24 @@ fn build_dismiss_button(
     }
 
     let id_for_debug = id.clone();
-    let mut interactive = btn
-        .id(id)
-        .debug_selector(move || id_for_debug.to_string())
-        .role(Role::Button)
-        .aria_label(label)
-        .child(icon_svg_colored(
-            IconName::Close,
-            icon_size,
-            Some(fg),
-            direction,
-        ))
-        .hover(move |s| s.bg(hover_bg))
-        .focus_visible(move |s| s.shadow(focus_ring));
+    let interactive = attach_tab_focus(
+        btn.id(id)
+            .debug_selector(move || id_for_debug.to_string())
+            .role(Role::Button)
+            .aria_label(label)
+            .child(icon_svg_colored(
+                IconName::Close,
+                icon_size,
+                Some(fg),
+                direction,
+            ))
+            .hover(move |s| s.bg(hover_bg))
+            .focus_visible(move |s| s.shadow(focus_ring)),
+        focus_handle,
+        true,
+    );
 
-    if let Some(handle) = focus_handle {
-        interactive = interactive.track_focus(handle);
-    } else {
-        interactive = interactive.focusable().tab_stop(true);
-    }
-
-    let click_handler = Rc::clone(&handler);
-    let key_handler = handler;
-    interactive
-        .on_click(move |event, window, cx| {
-            if matches!(event, ClickEvent::Keyboard(_)) {
-                return;
-            }
-            cx.stop_propagation();
-            click_handler(event, window, cx);
-        })
-        .on_key_down(move |event, window, cx| {
-            if let Some(button) = activation_button(event) {
-                window.prevent_default();
-                cx.stop_propagation();
-                let click = ClickEvent::Keyboard(KeyboardClickEvent {
-                    button,
-                    bounds: Bounds::default(),
-                });
-                key_handler(&click, window, cx);
-            }
-        })
+    attach_click_activation(interactive, Some(handler))
 }
 
 fn build_alert_shell(id: &ElementId, banner: bool, palette: AlertPalette, theme: Theme) -> Div {
@@ -529,13 +506,16 @@ impl RenderOnce for Alert {
         shell.style().refine(&self.refinement);
 
         let id_for_debug = self.id.clone();
-        with_node_extras(
-            shell
-                .id(self.id)
-                .debug_selector(move || id_for_debug.to_string())
-                .role(self.tone.role())
-                .aria_label(title_a11y),
-            extras,
+        SurfaceScope::new(
+            SurfaceContext::for_alert(palette.fg),
+            with_node_extras(
+                shell
+                    .id(self.id)
+                    .debug_selector(move || id_for_debug.to_string())
+                    .role(self.tone.role())
+                    .aria_label(title_a11y),
+                extras,
+            ),
         )
     }
 }

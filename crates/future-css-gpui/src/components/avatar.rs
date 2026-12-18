@@ -6,7 +6,7 @@ use crate::{
         AVATAR_FONT_RATIO, AVATAR_GROUP_OVERLAP_RATIO, AVATAR_LG_REMS, AVATAR_MD_REMS,
         AVATAR_SM_REMS, AVATAR_STATUS_MIN_REMS, AVATAR_STATUS_RATIO, AVATAR_XL_REMS,
         AVATAR_XS_REMS, inset_end, layout_rems, margin_start, relative_line_height, row_direction,
-        zero_length,
+        scaled_length, zero_length,
     },
 };
 use gpui::{
@@ -432,13 +432,22 @@ impl RenderOnce for AvatarGroup {
         }
 
         let mut el = row_direction(div().flex().items_center(), direction);
+        let neg_ring = ring.and_then(|_| scaled_length(theme, Token::BorderWidthThick, -1.0));
         for (index, child) in items.into_iter().enumerate() {
-            let mut slot = div().flex_shrink_0().border_color(surface);
-            if let Some(ring_w) = ring {
-                slot = slot.border(ring_w);
-            }
-            if let Some(r) = radius {
-                slot = slot.rounded(r);
+            let mut slot = div().relative().flex_shrink_0();
+            if let (Some(ring_w), Some(outset)) = (ring, neg_ring) {
+                let mut ring_el = div()
+                    .absolute()
+                    .top(outset)
+                    .right(outset)
+                    .bottom(outset)
+                    .left(outset)
+                    .border(ring_w)
+                    .border_color(surface);
+                if let Some(r) = radius {
+                    ring_el = ring_el.rounded(r);
+                }
+                slot = slot.child(ring_el);
             }
             if index > 0
                 && let Some(offset) = overlap

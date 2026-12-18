@@ -3,17 +3,19 @@
 
 use fc_tokens::BorderStyle;
 use future_css_gpui::{
-    AccessibleName, Contrast, Design, Direction, IconName, Palette, Scheme, Theme, ThemeToken,
-    Token,
+    AccessibleName, ActiveTheme, Contrast, Design, Direction, HeadingLevel, IconName, Palette,
+    Scheme, Theme, ThemeToken, Token,
     components::{
         button::{Button, ButtonSize, ButtonVariant, IconButton},
         card::{Card, CardSurface},
+        description_list::{DescriptionItem, DescriptionList},
+        typography::{Heading, Text, TextTone},
     },
-    testing::{A11yNode, a11y_snapshot},
+    testing::{A11yNode, a11y_snapshot, resolved_text_color},
 };
 use gpui::{
-    Context, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Render,
-    TestAppContext, VisualTestContext, Window, div, prelude::*,
+    Context, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    Render, TestAppContext, VisualTestContext, Window, div, prelude::*, px, solid_background,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -824,4 +826,553 @@ fn busy_button_and_icon_button_remain_keyboard_focusable_while_blocking_activati
         wrapped_focus, first_focus,
         "disabled Button should remain out of tab order while busy controls cycle"
     );
+}
+
+// ---- Finding 1: Feature card foreground & Ghost/Subtle propagation ----
+
+struct FeatureCardContrastFixture;
+
+impl Render for FeatureCardContrastFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(icon_label) = AccessibleName::try_from("Card settings").ok() else {
+            return div().into_any_element();
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .w(px(480.0))
+            .child(
+                Text::new("Canvas default text")
+                    .id("bare-outside-text")
+                    .role(future_css_gpui::components::typography::TextRole::Body),
+            )
+            .child(Heading::new(
+                "bare-outside-heading",
+                HeadingLevel::H3,
+                "Canvas heading",
+            ))
+            .child(
+                Card::new("feature-contrast-card")
+                    .surface(CardSurface::Feature)
+                    .header(Heading::new(
+                        "feat-heading",
+                        HeadingLevel::H2,
+                        "Featured plan",
+                    ))
+                    .body(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(Text::new("Feature body").id("feat-body-text"))
+                            .child(
+                                Text::new("Feature muted")
+                                    .id("feat-muted-text")
+                                    .tone(TextTone::Muted),
+                            )
+                            .child(Text::new("Feature underlined").underline(true))
+                            .child(
+                                DescriptionList::new("feat-dl")
+                                    .item(DescriptionItem::new("Tier", "Pro")),
+                            )
+                            .child(
+                                Card::new("nested-default-card")
+                                    .surface(CardSurface::Default)
+                                    .body(
+                                        Text::new("Nested default body").id("nested-default-text"),
+                                    )
+                                    .footer(
+                                        Button::new("nested-default-ghost", "Reset")
+                                            .variant(ButtonVariant::Ghost),
+                                    ),
+                            ),
+                    )
+                    .footer(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .child(
+                                Button::new("feat-ghost", "Learn more")
+                                    .variant(ButtonVariant::Ghost),
+                            )
+                            .child(
+                                Button::new("feat-subtle", "Select").variant(ButtonVariant::Subtle),
+                            )
+                            .child(
+                                IconButton::new("feat-icon-ghost", IconName::Settings, icon_label)
+                                    .variant(ButtonVariant::Ghost),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn feature_card_propagates_surface_ink_and_button_tokens_without_breaking_dark_bare_text(
+    cx: &mut TestAppContext,
+) {
+    let mut tested_light_on_accent_designs = 0_usize;
+
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        for &design in Design::ALL {
+            let expected_theme = Theme::with_config(
+                design,
+                Palette::default(),
+                scheme,
+                Contrast::default(),
+                Direction::Ltr,
+            );
+            let default_fg = expected_theme.color(Token::ColorTextDefault);
+            let feature_fg = expected_theme
+                .theme_color(ThemeToken::ThemeFeatureFg)
+                .unwrap_or(default_fg);
+
+            if scheme == Scheme::Light
+                && feature_fg == expected_theme.color(Token::ColorTextOnAccent)
+            {
+                tested_light_on_accent_designs += 1;
+            }
+
+            // Verify every Design preset across both Light and Dark schemes.
+
+            cx.update(|cx| Theme::install_with(cx, expected_theme));
+            let (_view, view_cx) = cx.add_window_view(|_, _| FeatureCardContrastFixture);
+            view_cx.run_until_parked();
+
+            view_cx.read(|cx| {
+                assert_eq!(
+                    resolved_text_color(cx, "bare-outside-text"),
+                    Some(default_fg),
+                    "bare Text on canvas in {design:?} {scheme:?} must keep ColorTextDefault"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "bare-outside-heading"),
+                    Some(default_fg),
+                    "bare Heading on canvas in {design:?} {scheme:?} must keep ColorTextDefault"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "feat-heading"),
+                    Some(feature_fg),
+                    "Heading inside Feature card in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "feat-body-text"),
+                    Some(feature_fg),
+                    "default Text inside Feature card in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "feat-muted-text"),
+                    Some(feature_fg),
+                    "muted Text inside Feature card in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, (gpui::ElementId::from("feat-dl"), "term-0")),
+                    Some(feature_fg),
+                    "DescriptionList term inside Feature card in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, (gpui::ElementId::from("feat-dl"), "detail-0")),
+                    Some(feature_fg),
+                    "DescriptionList detail inside Feature card in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "feat-ghost"),
+                    Some(feature_fg),
+                    "Ghost Button inside Feature card in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "feat-icon-ghost"),
+                    Some(feature_fg),
+                    "Ghost IconButton inside Feature card in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "feat-subtle"),
+                    Some(default_fg),
+                    "Subtle Button inside Feature card uses --fc-btn-subtle-fg in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "nested-default-text"),
+                    Some(default_fg),
+                    "nested Default Card resets text ink in {design:?} {scheme:?}"
+                );
+                assert_eq!(
+                    resolved_text_color(cx, "nested-default-ghost"),
+                    Some(default_fg),
+                    "Ghost Button inside nested Default Card resets ink in {design:?} {scheme:?}"
+                );
+            });
+        }
+    }
+    assert!(
+        tested_light_on_accent_designs >= 10,
+        "expected most designs to use ColorTextOnAccent on Light Feature cards, saw {tested_light_on_accent_designs}"
+    );
+}
+
+fn quad_painted_with_bg(
+    view_cx: &mut VisualTestContext,
+    bounds: gpui::Bounds<gpui::Pixels>,
+    bg: gpui::Hsla,
+) -> bool {
+    view_cx.update(|window, _| {
+        let scaled = bounds.scale(window.scale_factor());
+        window
+            .painted_quads()
+            .iter()
+            .any(|q| q.bounds == scaled && q.background == solid_background(bg))
+    })
+}
+
+#[gpui::test]
+fn feature_card_paints_underlines_and_hover_active_button_fills(cx: &mut TestAppContext) {
+    let editorial = Theme::with_config(
+        Design::Editorial,
+        Palette::default(),
+        Scheme::Light,
+        Contrast::default(),
+        Direction::Ltr,
+    );
+    cx.update(|cx| Theme::install_with(cx, editorial));
+    let (_view, paint_cx) = cx.add_window_view(|_, _| FeatureCardContrastFixture);
+    paint_cx.run_until_parked();
+
+    let (feature_fg, bg_muted, bg_subtle, subtle_hover, bg_sunken) = paint_cx.read(|cx| {
+        let theme = cx.fc_theme();
+        (
+            theme
+                .theme_color(ThemeToken::ThemeFeatureFg)
+                .unwrap_or_else(|| theme.color(Token::ColorTextDefault)),
+            theme.color(Token::ColorBgMuted),
+            theme.color(Token::ColorBgSubtle),
+            theme.color(Token::ColorSubtleHoverBg),
+            theme.color(Token::ColorBgSunken),
+        )
+    });
+
+    // Underlined bare Text (constructed with no id before Card::render runs) paints ThemeFeatureFg.
+    let underlines = paint_cx.update(|window, _| window.painted_underlines());
+    assert!(
+        underlines.iter().any(|u| u.color == feature_fg),
+        "expected bare underlined Text inside Feature card to paint feature_fg ({feature_fg:?}), got {underlines:?}"
+    );
+
+    let subtle_bounds = paint_cx.debug_bounds("feat-subtle");
+    let ghost_bounds = paint_cx.debug_bounds("feat-ghost");
+    assert!(subtle_bounds.is_some() && ghost_bounds.is_some());
+
+    if let Some(sb) = subtle_bounds {
+        assert!(
+            quad_painted_with_bg(paint_cx, sb, bg_muted),
+            "Subtle button rest fill must match ColorBgMuted"
+        );
+        paint_cx.simulate_mouse_move(sb.center(), None, Modifiers::none());
+        paint_cx.run_until_parked();
+        assert!(
+            quad_painted_with_bg(paint_cx, sb, subtle_hover),
+            "Subtle button hover fill must match ColorSubtleHoverBg"
+        );
+        paint_cx.simulate_mouse_down(sb.center(), MouseButton::Left, Modifiers::none());
+        paint_cx.run_until_parked();
+        assert!(
+            quad_painted_with_bg(paint_cx, sb, bg_sunken),
+            "Subtle button active fill must match ColorBgSunken"
+        );
+        paint_cx.simulate_mouse_up(sb.center(), MouseButton::Left, Modifiers::none());
+        paint_cx.run_until_parked();
+    }
+
+    if let Some(gb) = ghost_bounds {
+        paint_cx.simulate_mouse_move(gb.center(), None, Modifiers::none());
+        paint_cx.run_until_parked();
+        assert!(
+            quad_painted_with_bg(paint_cx, gb, bg_muted),
+            "Ghost button hover fill on Feature card must match ColorBgMuted"
+        );
+        paint_cx.simulate_mouse_down(gb.center(), MouseButton::Left, Modifiers::none());
+        paint_cx.run_until_parked();
+        assert!(
+            quad_painted_with_bg(paint_cx, gb, bg_subtle),
+            "Ghost button active fill on Feature card must match ColorBgSubtle"
+        );
+        paint_cx.simulate_mouse_up(gb.center(), MouseButton::Left, Modifiers::none());
+    }
+}
+
+// ---- Finding 2: Custom FocusHandle tab stops & disabled focus exclusion ----
+
+struct CustomFocusTabOrderFixture {
+    enabled_btn: FocusHandle,
+    disabled_btn: FocusHandle,
+    enabled_icon: FocusHandle,
+    disabled_icon: FocusHandle,
+    enabled_card: FocusHandle,
+    disabled_card: FocusHandle,
+    disabled_clicks: Rc<Cell<usize>>,
+}
+
+impl Render for CustomFocusTabOrderFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(en_icon_label) = AccessibleName::try_from("Enabled icon").ok() else {
+            return div().into_any_element();
+        };
+        let Some(dis_icon_label) = AccessibleName::try_from("Disabled icon").ok() else {
+            return div().into_any_element();
+        };
+        let c1 = Rc::clone(&self.disabled_clicks);
+        let c2 = Rc::clone(&self.disabled_clicks);
+        let c3 = Rc::clone(&self.disabled_clicks);
+
+        div()
+            .flex()
+            .flex_col()
+            .child(Button::new("cf-en-btn", "Enabled").focus_handle(self.enabled_btn.clone()))
+            .child(
+                Button::new("cf-dis-btn", "Disabled")
+                    .disabled(true)
+                    .focus_handle(self.disabled_btn.clone())
+                    .on_click(move |_, _, _| c1.set(c1.get() + 1)),
+            )
+            .child(
+                IconButton::new("cf-en-icon", IconName::Check, en_icon_label)
+                    .focus_handle(self.enabled_icon.clone()),
+            )
+            .child(
+                IconButton::new("cf-dis-icon", IconName::Close, dis_icon_label)
+                    .disabled(true)
+                    .focus_handle(self.disabled_icon.clone())
+                    .on_click(move |_, _, _| c2.set(c2.get() + 1)),
+            )
+            .child(
+                Card::new("cf-en-card")
+                    .surface(CardSurface::Interactive)
+                    .header("Enabled card")
+                    .focus_handle(self.enabled_card.clone()),
+            )
+            .child(
+                Card::new("cf-dis-card")
+                    .surface(CardSurface::Interactive)
+                    .header("Disabled card")
+                    .disabled(true)
+                    .focus_handle(self.disabled_card.clone())
+                    .on_click(move |_, _, _| c3.set(c3.get() + 1)),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn custom_focus_handles_are_tabbable_when_enabled_and_unfocusable_when_disabled(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let disabled_clicks = Rc::new(Cell::new(0_usize));
+    // Enabled controls receive fresh `cx.focus_handle()` (tab_stop: false by default);
+    // disabled controls receive handles explicitly marked `.tab_stop(true)` to prove
+    // disabled state suppresses track_focus even when the caller pre-enabled tab_stop.
+    let (enabled_btn, disabled_btn, enabled_icon, disabled_icon, enabled_card, disabled_card) = cx
+        .update(|cx| {
+            (
+                cx.focus_handle(),
+                cx.focus_handle().tab_stop(true),
+                cx.focus_handle(),
+                cx.focus_handle().tab_stop(true),
+                cx.focus_handle(),
+                cx.focus_handle().tab_stop(true),
+            )
+        });
+
+    let (_view, view_cx) = cx.add_window_view(|_, _| CustomFocusTabOrderFixture {
+        enabled_btn: enabled_btn.clone(),
+        disabled_btn: disabled_btn.clone(),
+        enabled_icon: enabled_icon.clone(),
+        disabled_icon: disabled_icon.clone(),
+        enabled_card: enabled_card.clone(),
+        disabled_card: disabled_card.clone(),
+        disabled_clicks: Rc::clone(&disabled_clicks),
+    });
+    view_cx.run_until_parked();
+
+    let tab1 = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    let tab2 = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    let tab3 = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    let tab4 = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+
+    assert_eq!(tab1, Some(enabled_btn.clone()));
+    assert_eq!(tab2, Some(enabled_icon.clone()));
+    assert_eq!(tab3, Some(enabled_card.clone()));
+    assert_eq!(
+        tab4,
+        Some(enabled_btn),
+        "disabled controls must be excluded from Tab order even with custom FocusHandles"
+    );
+
+    // Clicking a disabled interactive Card with a custom FocusHandle must neither focus nor fire it.
+    view_cx.update(Window::blur);
+    view_cx.run_until_parked();
+    let dis_card_bounds = view_cx.debug_bounds("cf-dis-card");
+    assert!(dis_card_bounds.is_some());
+    if let Some(bounds) = dis_card_bounds {
+        view_cx.simulate_click(bounds.center(), Modifiers::none());
+    }
+    view_cx.run_until_parked();
+    let focused_after_click = view_cx.update(|window, cx| window.focused(cx));
+    assert_ne!(focused_after_click, Some(disabled_card));
+    assert_eq!(disabled_clicks.get(), 0);
+
+    // Verify AccessKit nodes for disabled controls do not advertise `Focus` action.
+    let tree = a11y_snapshot(view_cx).unwrap_or_default();
+    let flat = flatten_nodes(&tree);
+    for (name, expect_focus) in [
+        ("Enabled", true),
+        ("Disabled", false),
+        ("Enabled icon", true),
+        ("Disabled icon", false),
+    ] {
+        let node = flat
+            .iter()
+            .find(|n| n.role == "Button" && n.name.as_deref() == Some(name));
+        assert!(node.is_some(), "missing Button {name:?} in {tree:?}");
+        if let Some(node) = node {
+            let has_focus_action = node
+                .properties
+                .iter()
+                .any(|p| p.starts_with("on_action=") && p.contains("Focus"));
+            assert_eq!(
+                has_focus_action, expect_focus,
+                "Button {name:?} AccessKit Focus action mismatch: {node:?}"
+            );
+        }
+    }
+}
+
+// ---- Finding 3: Card stop_propagation & disabled interactive Card guards ----
+
+struct NestedCardsFixture {
+    wrapper_clicks: Rc<Cell<usize>>,
+    outer_clicks: Rc<Cell<usize>>,
+    inner_enabled_clicks: Rc<Cell<usize>>,
+    inner_disabled_clicks: Rc<Cell<usize>>,
+    outer_focus: FocusHandle,
+    inner_enabled_focus: FocusHandle,
+}
+
+impl Render for NestedCardsFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let wrapper_clicks = Rc::clone(&self.wrapper_clicks);
+        let outer_clicks = Rc::clone(&self.outer_clicks);
+        let inner_enabled_clicks = Rc::clone(&self.inner_enabled_clicks);
+        let inner_disabled_clicks = Rc::clone(&self.inner_disabled_clicks);
+
+        div()
+            .id("outer-clickable-div")
+            .on_click(move |_, _, _| wrapper_clicks.set(wrapper_clicks.get() + 1))
+            .child(
+                Card::new("outer-interactive-card")
+                    .surface(CardSurface::Interactive)
+                    .header("Outer card")
+                    .focus_handle(self.outer_focus.clone())
+                    .on_click(move |_, _, _| outer_clicks.set(outer_clicks.get() + 1))
+                    .body(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                Card::new("inner-enabled-card")
+                                    .surface(CardSurface::Interactive)
+                                    .header("Inner enabled")
+                                    .focus_handle(self.inner_enabled_focus.clone())
+                                    .on_click(move |_, _, _| {
+                                        inner_enabled_clicks.set(inner_enabled_clicks.get() + 1);
+                                    }),
+                            )
+                            .child(
+                                Card::new("inner-disabled-card")
+                                    .surface(CardSurface::Interactive)
+                                    .header("Inner disabled")
+                                    .disabled(true)
+                                    .on_click(move |_, _, _| {
+                                        inner_disabled_clicks.set(inner_disabled_clicks.get() + 1);
+                                    }),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn nested_interactive_cards_stop_propagation_and_disabled_card_blocks_parent_activation(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let wrapper_clicks = Rc::new(Cell::new(0_usize));
+    let outer_clicks = Rc::new(Cell::new(0_usize));
+    let inner_enabled_clicks = Rc::new(Cell::new(0_usize));
+    let inner_disabled_clicks = Rc::new(Cell::new(0_usize));
+    let (outer_focus, inner_enabled_focus) = cx.update(|cx| (cx.focus_handle(), cx.focus_handle()));
+
+    let (_view, view_cx) = cx.add_window_view(|_, _| NestedCardsFixture {
+        wrapper_clicks: Rc::clone(&wrapper_clicks),
+        outer_clicks: Rc::clone(&outer_clicks),
+        inner_enabled_clicks: Rc::clone(&inner_enabled_clicks),
+        inner_disabled_clicks: Rc::clone(&inner_disabled_clicks),
+        outer_focus: outer_focus.clone(),
+        inner_enabled_focus: inner_enabled_focus.clone(),
+    });
+    view_cx.run_until_parked();
+
+    // Clicking inner enabled card triggers only inner card, stopping before outer card & outer div.
+    if let Some(bounds) = view_cx.debug_bounds("inner-enabled-card") {
+        view_cx.simulate_click(bounds.center(), Modifiers::none());
+    }
+    view_cx.run_until_parked();
+    assert_eq!(inner_enabled_clicks.get(), 1);
+    assert_eq!(outer_clicks.get(), 0);
+    assert_eq!(wrapper_clicks.get(), 0);
+
+    // Keyboard activation on inner enabled card also stops before outer card & outer div.
+    view_cx.update(|window, cx| window.focus(&inner_enabled_focus, cx));
+    view_cx.run_until_parked();
+    press_and_release_key(view_cx, "enter");
+    press_and_release_key(view_cx, "space");
+    assert_eq!(inner_enabled_clicks.get(), 3);
+    assert_eq!(outer_clicks.get(), 0);
+    assert_eq!(wrapper_clicks.get(), 0);
+
+    // Clicking inner disabled card neither fires itself, bubbles to outer card/div, nor focuses outer card.
+    view_cx.update(Window::blur);
+    view_cx.run_until_parked();
+    if let Some(bounds) = view_cx.debug_bounds("inner-disabled-card") {
+        view_cx.simulate_click(bounds.center(), Modifiers::none());
+    }
+    view_cx.run_until_parked();
+    assert_eq!(inner_disabled_clicks.get(), 0);
+    assert_eq!(outer_clicks.get(), 0);
+    assert_eq!(wrapper_clicks.get(), 0);
+    assert_ne!(
+        view_cx.update(|window, cx| window.focused(cx)),
+        Some(outer_focus),
+        "clicking disabled nested card must not focus enclosing interactive card"
+    );
+
+    // Clicking the outer card directly triggers outer_clicks once and stops before outer clickable div.
+    if let Some(bounds) = view_cx.debug_bounds("outer-interactive-card-header") {
+        view_cx.simulate_click(bounds.center(), Modifiers::none());
+    }
+    view_cx.run_until_parked();
+    assert_eq!(outer_clicks.get(), 1);
+    assert_eq!(wrapper_clicks.get(), 0);
 }

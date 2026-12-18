@@ -590,3 +590,155 @@ fn code_block_scroll_keeps_single_line_height_and_focusable_scroll_region(cx: &m
         "scroll(true) CodeBlock source region must be keyboard focusable for horizontal scrolling"
     );
 }
+
+// ---- Finding 7: CitationList shrinks < 12rem and equalizes wrapped row heights ----
+
+struct CitationResponsiveFixture;
+
+impl Render for CitationResponsiveFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                // Narrow (< 12rem = 192px) container: 140px must not overflow horizontally.
+                div()
+                    .debug_selector(|| "narrow-cit-wrap".to_owned())
+                    .w(px(140.0))
+                    .child(
+                        CitationList::new("narrow-sources")
+                            .item(
+                                Citation::new(
+                                    "nc-1",
+                                    1,
+                                    "Very Long Architectural Specification Title",
+                                )
+                                .source("architecture.example.com"),
+                            )
+                            .item(
+                                Citation::new("nc-2", 2, "Second Long Reference Title")
+                                    .source("docs.example.com"),
+                            ),
+                    ),
+            )
+            .child(
+                // Medium container (460px): row 1 holds 2 cards (>= 192px each) with unequal
+                // line counts, while card 3 wraps onto row 2.
+                div().w(px(460.0)).child(
+                    CitationList::new("wrapped-sources")
+                        .item(
+                            Citation::new("row1-tall", 1, "With Domain Subtitle")
+                                .source("docs.example.com"),
+                        )
+                        .item(Citation::new("row1-short", 2, "Title Only"))
+                        .item(
+                            Citation::new("row2-card", 3, "Wrapped Second Row Card")
+                                .source("other.example.com"),
+                        ),
+                ),
+            )
+    }
+}
+
+#[gpui::test]
+fn citation_list_shrinks_below_twelve_rems_and_equalizes_wrapped_row_heights(
+    cx: &mut TestAppContext,
+) {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        cx.update(|cx| Theme::install(cx, Scheme::Light));
+        cx.update(|cx| Theme::set_direction(cx, direction));
+        let (_view, view_cx) = cx.add_window_view(|_, _| CitationResponsiveFixture);
+        view_cx.run_until_parked();
+
+        for card_id in ["nc-1-item", "nc-2-item", "nc-1", "nc-2"] {
+            let bounds = view_cx.debug_bounds(card_id);
+            assert!(bounds.is_some(), "missing bounds for {card_id}");
+            if let Some(b) = bounds {
+                assert!(
+                    b.size.width <= px(140.0),
+                    "CitationList card {card_id} must shrink inside 140px container in {direction:?}: {b:?}"
+                );
+            }
+        }
+
+        let tall = view_cx.debug_bounds("row1-tall");
+        let short = view_cx.debug_bounds("row1-short");
+        let row2 = view_cx.debug_bounds("row2-card");
+        assert!(tall.is_some() && short.is_some() && row2.is_some());
+        if let (Some(t), Some(s), Some(r2)) = (tall, short, row2) {
+            assert_eq!(
+                t.origin.y, s.origin.y,
+                "first two cards must sit on row 1 in {direction:?}: {t:?} vs {s:?}"
+            );
+            assert_eq!(
+                t.size.height, s.size.height,
+                "wrapped row cards must stretch to equal height in {direction:?}: {t:?} vs {s:?}"
+            );
+            assert!(
+                r2.origin.y > t.origin.y,
+                "third card must wrap onto row 2 in {direction:?}: {r2:?} vs {t:?}"
+            );
+        }
+    }
+}
+
+// ---- Finding 2 (part): Custom FocusHandle tab stops on Citation & CodeBlock ----
+
+struct CustomHandlesContentFixture {
+    inline_cite: FocusHandle,
+    source_cite: FocusHandle,
+    copy_btn: FocusHandle,
+}
+
+impl Render for CustomHandlesContentFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                Citation::new("tab-inline-cite", 1, "Inline citation")
+                    .focus_handle(self.inline_cite.clone()),
+            )
+            .child(
+                CitationList::new("tab-sources").item(
+                    Citation::new("tab-source-cite", 2, "Source card")
+                        .focus_handle(self.source_cite.clone()),
+                ),
+            )
+            .child(
+                CodeBlock::new("tab-cb", "fn ok() {}")
+                    .copyable(true)
+                    .copy_focus_handle(self.copy_btn.clone()),
+            )
+    }
+}
+
+#[gpui::test]
+fn citation_and_code_block_custom_focus_handles_stay_in_tab_order(cx: &mut TestAppContext) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let (inline_cite, source_cite, copy_btn) =
+        cx.update(|cx| (cx.focus_handle(), cx.focus_handle(), cx.focus_handle()));
+
+    let (_view, view_cx) = cx.add_window_view(|_, _| CustomHandlesContentFixture {
+        inline_cite: inline_cite.clone(),
+        source_cite: source_cite.clone(),
+        copy_btn: copy_btn.clone(),
+    });
+    view_cx.run_until_parked();
+
+    let t1 = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    let t2 = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    let t3 = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    assert_eq!(t1, Some(inline_cite));
+    assert_eq!(t2, Some(source_cite));
+    assert_eq!(t3, Some(copy_btn));
+}

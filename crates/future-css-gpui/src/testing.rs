@@ -5,7 +5,7 @@
 //! state) so the same fixture can be compared with Chrome's tree for the Dioxus
 //! renderer.
 
-use gpui::VisualTestContext;
+use gpui::{App, ElementId, Hsla, VisualTestContext};
 use serde_json::Value;
 
 /// One node of a normalised accessibility tree.
@@ -75,4 +75,16 @@ fn normalise(nodes: &Value, node: &Value) -> A11yNode {
         properties,
         children: children(nodes, node),
     }
+}
+
+/// Returns the foreground [`Hsla`] colour most recently resolved for `id`
+/// during layout, so tests can verify surface-context ink propagation directly.
+#[must_use]
+pub fn resolved_text_color(cx: &App, id: impl Into<ElementId>) -> Option<Hsla> {
+    let target = id.into();
+    let log = cx.try_global::<crate::core::surface::ResolvedTextColorLog>()?;
+    let list = log.0.try_borrow().ok()?;
+    list.iter()
+        .find(|(entry_id, _)| *entry_id == target)
+        .map(|(_, color)| *color)
 }

@@ -3,7 +3,10 @@
 use crate::{
     ActiveTheme, Clipped, Theme, Token,
     components::typography::{TextAlign, TextRole, TextTone},
-    core::styling::{SurfaceKind, pad_block, pad_inline, surface_bg, visually_hidden, zero_length},
+    core::{
+        styling::{SurfaceKind, pad_block, pad_inline, surface_bg, visually_hidden, zero_length},
+        surface::active_surface,
+    },
 };
 use gpui::{
     App, BoxShadow, ElementId, Hsla, IntoElement, ParentElement, Refineable, RenderOnce, Role,
@@ -243,6 +246,7 @@ impl Styled for Truncate {
 impl RenderOnce for Truncate {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
+        let surface = active_surface(cx, theme);
         let mut el = div().min_w(zero_length(theme));
         el = if self.lines <= 1 {
             el.truncate()
@@ -253,13 +257,17 @@ impl RenderOnce for Truncate {
             el = role.apply(el, theme);
         }
         if let Some(tone) = self.tone {
-            el = tone.apply(el, theme);
+            el = tone.apply_in_surface(el, surface);
         }
         el.style().refine(&self.refinement);
         let full = self.text.full_text().to_owned();
         let shown = self.text.shown();
         el = el.child(shown);
         if let Some(id) = self.id {
+            #[cfg(feature = "testing")]
+            if let Some(color) = self.tone.and_then(|t| t.color_in_surface(surface)) {
+                crate::core::surface::record_resolved_text_color(cx, &id, color);
+            }
             el.id(id)
                 .role(Role::Label)
                 .aria_label(full)

@@ -3,7 +3,10 @@
 use crate::{
     AccessibleName, ActiveTheme, IconName, Lifecycle, Theme, Token,
     components::icon::{Icon, IconSize},
-    core::styling::{inset_start, line_height, pad_start, row_direction, text_start, zero_length},
+    core::{
+        styling::{inset_start, line_height, pad_start, row_direction, text_start, zero_length},
+        surface::{SurfaceContext, SurfaceScope},
+    },
 };
 use gpui::{
     AnyElement, App, ElementId, Hsla, IntoElement, Refineable, RenderOnce, Role, SharedString,
@@ -363,11 +366,14 @@ impl RenderOnce for Metric {
         } else {
             Role::Article
         };
-        shell
-            .id(self.id)
-            .debug_selector(move || id_for_debug.to_string())
-            .role(role)
-            .aria_label(container_name)
+        SurfaceScope::new(
+            SurfaceContext::default_for(theme),
+            shell
+                .id(self.id)
+                .debug_selector(move || id_for_debug.to_string())
+                .role(role)
+                .aria_label(container_name),
+        )
     }
 }
 

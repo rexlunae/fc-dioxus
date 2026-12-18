@@ -2,7 +2,7 @@
 //! rings from `loading.css`.
 
 use crate::{
-    AccessibleName, ActiveTheme, Token,
+    AccessibleName, ActiveTheme, Direction, Token,
     core::{
         a11y::{NodeExtras, with_node_extras},
         loading::{indeterminate_progress_canvas, progress_ring_canvas, skeleton_shimmer_canvas},
@@ -15,6 +15,7 @@ use crate::{
             SKELETON_TEXT_MARGIN_RATIO, body_line_box, layout_rems, mix, relative_fraction,
             row_direction, scaled_duration, transparent_color, zero_length,
         },
+        surface::active_surface,
     },
 };
 use gpui::{
@@ -195,6 +196,9 @@ impl RenderOnce for Skeleton {
             SkeletonShape::Text => {
                 if self.last_line {
                     el = el.w(relative_fraction(SKELETON_TEXT_LAST_WIDTH_FRACTION));
+                    if direction == Direction::Rtl {
+                        el = el.self_end();
+                    }
                 } else {
                     el = el.w_full();
                 }
@@ -521,6 +525,10 @@ impl RenderOnce for ProgressRing {
             theme.color(Token::ColorAccentBorder)
         };
 
+        let fg = active_surface(cx, theme).fg;
+        #[cfg(feature = "testing")]
+        crate::core::surface::record_resolved_text_color(cx, &self.id, fg);
+
         let mut el = div()
             .relative()
             .flex()
@@ -529,7 +537,7 @@ impl RenderOnce for ProgressRing {
             .flex_shrink_0()
             .w(side)
             .h(side)
-            .text_color(theme.color(Token::ColorTextDefault))
+            .text_color(fg)
             .child(progress_ring_canvas(
                 side,
                 stroke,

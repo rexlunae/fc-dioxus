@@ -4,22 +4,23 @@ use crate::{
     AccessibleName, ActiveTheme, Theme, ThemeToken, Token,
     core::{
         a11y::{NodeExtras, with_node_extras},
-        keys::activation_button,
+        keys::{ClickCallback, attach_blocked_guards, attach_click_activation, attach_tab_focus},
         styling::{
             focus_ring_shadows, pad_block, pad_inline, row_direction, transparent_color,
             zero_length,
         },
+        surface::{SurfaceContext, SurfaceScope},
     },
 };
 use fc_tokens::BorderStyle;
 use gpui::{
-    AnyElement, App, Background, Bounds, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Hsla,
-    IntoElement, KeyboardClickEvent, ParentElement, Refineable, RenderOnce, Role, Stateful,
-    StyleRefinement, Styled, Window, div, prelude::*,
+    AnyElement, App, Background, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Hsla,
+    IntoElement, ParentElement, Refineable, RenderOnce, Role, Stateful, StyleRefinement, Styled,
+    Window, div, prelude::*,
 };
 use std::rc::Rc;
 
-type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type ClickHandler = ClickCallback;
 
 /// Visual surface treatments for [`Card`], matching `.fc-card` and `.fc-card--*`
 /// in `card.css`.
@@ -431,37 +432,18 @@ fn attach_card_interactions(
         })
         .focus_visible(move |s| s.border_color(focus_border).shadow(focus_ring));
 
-    if let Some(handler) = on_click {
-        let click_handler = Rc::clone(&handler);
-        let key_handler = handler;
-        card_el = card_el
-            .on_click(move |event, window, cx| {
-                // Keyboard activation is handled via `on_key_down` + `core::keys`
-                // so key-down + key-up never double-fires.
-                if matches!(event, ClickEvent::Keyboard(_)) {
-                    return;
-                }
-                click_handler(event, window, cx);
-            })
-            .on_key_down(move |event, window, cx| {
-                if let Some(button) = activation_button(event) {
-                    window.prevent_default();
-                    cx.stop_propagation();
-                    let click = ClickEvent::Keyboard(KeyboardClickEvent {
-                        button,
-                        bounds: Bounds::default(),
-                    });
-                    key_handler(&click, window, cx);
-                }
-            });
-    }
-    card_el
+    attach_click_activation(card_el, on_click)
 }
 
 impl RenderOnce for Card {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let surface_style = self.surface.resolved(theme);
+        let surface_context = if self.surface == CardSurface::Feature {
+            SurfaceContext::feature(theme)
+        } else {
+            SurfaceContext::default_for(theme)
+        };
         let is_interactive_surface = self.is_interactive();
         let can_activate = is_interactive_surface && !self.disabled;
         let extras = self.node_extras();
@@ -516,16 +498,14 @@ impl RenderOnce for Card {
         if let Some(label) = self.label {
             card_el = card_el.aria_label(label.to_string());
         }
-        if let Some(handle) = self.focus_handle.as_ref() {
-            card_el = card_el.track_focus(handle);
-        } else if can_activate {
-            card_el = card_el.focusable().tab_stop(true);
-        }
+        card_el = attach_tab_focus(card_el, self.focus_handle.as_ref(), can_activate);
         if can_activate {
             card_el = attach_card_interactions(card_el, theme, self.on_click);
+        } else if is_interactive_surface {
+            card_el = attach_blocked_guards(card_el, true);
         }
 
-        with_node_extras(card_el, extras)
+        SurfaceScope::new(surface_context, with_node_extras(card_el, extras))
     }
 }
 

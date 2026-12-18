@@ -2,9 +2,12 @@
 
 use crate::{
     AccessibleName, ActiveTheme, Token,
-    core::styling::{
-        DL_COMPACT_VALUE_MIN_REMS, DL_TERM_SIZE_REMS, DL_VALUE_MIN_REMS, gap_axes, layout_rems,
-        row_direction, tabular_nums, text_end, text_start, zero_length,
+    core::{
+        styling::{
+            DL_COMPACT_VALUE_MIN_REMS, DL_TERM_SIZE_REMS, DL_VALUE_MIN_REMS, gap_axes, layout_rems,
+            row_direction, tabular_nums, text_end, text_start, zero_length,
+        },
+        surface::{SurfaceContext, active_surface},
     },
 };
 use gpui::{
@@ -140,18 +143,128 @@ impl Styled for DescriptionList {
     }
 }
 
-fn render_description_item(
-    list_id: &ElementId,
-    index: usize,
-    item: DescriptionItem,
+struct DescriptionRowCtx<'a> {
+    list_id: &'a ElementId,
     layout: DescriptionLayout,
     divided: bool,
-    is_last: bool,
     theme: crate::Theme,
-) -> gpui::Div {
+    surface: SurfaceContext,
+}
+
+fn build_term_box(
+    row_ctx: &DescriptionRowCtx<'_>,
+    index: usize,
+    term: SharedString,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    #[cfg(not(feature = "testing"))]
+    let _ = cx;
+    let theme = row_ctx.theme;
     let direction = theme.direction();
     let zero = zero_length(theme);
-    let mut row = match layout {
+    let term_id: ElementId = (row_ctx.list_id.clone(), format!("term-{index}")).into();
+    let term_debug = term_id.clone();
+    let term_a11y = term.clone();
+    #[cfg(feature = "testing")]
+    crate::core::surface::record_resolved_text_color(cx, &term_id, row_ctx.surface.muted);
+
+    let mut term_box = text_start(div(), direction)
+        .min_w(zero)
+        .max_w_full()
+        .text_color(row_ctx.surface.muted)
+        .font_weight(theme.font_weight(Token::FontWeightMedium));
+    match row_ctx.layout {
+        DescriptionLayout::Columns => {
+            term_box = term_box.flex_shrink_0();
+            if let Some(term_w) = layout_rems(theme, DL_TERM_SIZE_REMS) {
+                term_box = term_box.flex_basis(term_w);
+            }
+        }
+        DescriptionLayout::Stacked => {
+            term_box = term_box.w_full();
+        }
+        DescriptionLayout::Compact => {
+            term_box = term_box.flex_shrink_0();
+        }
+    }
+
+    term_box
+        .id(term_id)
+        .debug_selector(move || term_debug.to_string())
+        .role(Role::Term)
+        .aria_label(term_a11y)
+        .child(term)
+}
+
+fn build_detail_box(
+    row_ctx: &DescriptionRowCtx<'_>,
+    index: usize,
+    detail: SharedString,
+    detail_element: Option<AnyElement>,
+    numeric: bool,
+    cx: &mut App,
+) -> gpui::Stateful<gpui::Div> {
+    #[cfg(not(feature = "testing"))]
+    let _ = cx;
+    let theme = row_ctx.theme;
+    let direction = theme.direction();
+    let zero = zero_length(theme);
+    let detail_id: ElementId = (row_ctx.list_id.clone(), format!("detail-{index}")).into();
+    let detail_debug = detail_id.clone();
+    let detail_a11y = detail.clone();
+    #[cfg(feature = "testing")]
+    crate::core::surface::record_resolved_text_color(cx, &detail_id, row_ctx.surface.fg);
+
+    let mut detail_box = match row_ctx.layout {
+        DescriptionLayout::Compact => text_end(div(), direction),
+        DescriptionLayout::Columns | DescriptionLayout::Stacked => text_start(div(), direction),
+    }
+    .min_w(zero)
+    .m(zero)
+    .text_color(row_ctx.surface.fg);
+    match row_ctx.layout {
+        DescriptionLayout::Columns => {
+            detail_box = detail_box.flex_1();
+            if let Some(val_min) = layout_rems(theme, DL_VALUE_MIN_REMS) {
+                detail_box = detail_box.flex_basis(val_min);
+            }
+        }
+        DescriptionLayout::Stacked => {
+            detail_box = detail_box.w_full();
+        }
+        DescriptionLayout::Compact => {
+            detail_box = detail_box.flex_1();
+            if let Some(val_min) = layout_rems(theme, DL_COMPACT_VALUE_MIN_REMS) {
+                detail_box = detail_box.flex_basis(val_min);
+            }
+        }
+    }
+    if numeric {
+        detail_box = tabular_nums(detail_box);
+    }
+
+    let base = detail_box
+        .id(detail_id)
+        .debug_selector(move || detail_debug.to_string())
+        .role(Role::Definition)
+        .aria_label(detail_a11y);
+    match detail_element {
+        Some(custom) => base.child(custom),
+        None => base.child(detail),
+    }
+}
+
+fn render_description_item(
+    row_ctx: &DescriptionRowCtx<'_>,
+    index: usize,
+    item: DescriptionItem,
+    is_last: bool,
+    cx: &mut App,
+) -> gpui::Div {
+    let theme = row_ctx.theme;
+    let direction = theme.direction();
+    let zero = zero_length(theme);
+    let mut row = match row_ctx.layout {
         DescriptionLayout::Stacked => {
             let mut col = div().flex().flex_col().w_full().min_w(zero);
             if let Some(row_gap) = theme.length(Token::Space05) {
@@ -171,7 +284,7 @@ fn render_description_item(
         }
     };
 
-    if divided && !is_last {
+    if row_ctx.divided && !is_last {
         row = row.border_color(theme.color(Token::ColorBorderSubtle));
         if let Some(pad_end) = theme.length(Token::Space3) {
             row = row.pb(pad_end);
@@ -181,83 +294,22 @@ fn render_description_item(
         }
     }
 
-    let term_id: ElementId = (list_id.clone(), format!("term-{index}")).into();
-    let term_debug = term_id.clone();
-    let term_a11y = item.term.clone();
-    let mut term_box = text_start(div(), direction)
-        .min_w(zero)
-        .max_w_full()
-        .text_color(theme.color(Token::ColorTextMuted))
-        .font_weight(theme.font_weight(Token::FontWeightMedium));
-    match layout {
-        DescriptionLayout::Columns => {
-            term_box = term_box.flex_shrink_0();
-            if let Some(term_w) = layout_rems(theme, DL_TERM_SIZE_REMS) {
-                term_box = term_box.flex_basis(term_w);
-            }
-        }
-        DescriptionLayout::Stacked => {
-            term_box = term_box.w_full();
-        }
-        DescriptionLayout::Compact => {
-            term_box = term_box.flex_shrink_0();
-        }
-    }
-
-    let detail_id: ElementId = (list_id.clone(), format!("detail-{index}")).into();
-    let detail_debug = detail_id.clone();
-    let detail_a11y = item.detail.clone();
-    let mut detail_box = match layout {
-        DescriptionLayout::Compact => text_end(div(), direction),
-        DescriptionLayout::Columns | DescriptionLayout::Stacked => text_start(div(), direction),
-    }
-    .min_w(zero)
-    .m(zero)
-    .text_color(theme.color(Token::ColorTextDefault));
-    match layout {
-        DescriptionLayout::Columns => {
-            detail_box = detail_box.flex_1();
-            if let Some(val_min) = layout_rems(theme, DL_VALUE_MIN_REMS) {
-                detail_box = detail_box.flex_basis(val_min);
-            }
-        }
-        DescriptionLayout::Stacked => {
-            detail_box = detail_box.w_full();
-        }
-        DescriptionLayout::Compact => {
-            detail_box = detail_box.flex_1();
-            if let Some(val_min) = layout_rems(theme, DL_COMPACT_VALUE_MIN_REMS) {
-                detail_box = detail_box.flex_basis(val_min);
-            }
-        }
-    }
-    if item.numeric {
-        detail_box = tabular_nums(detail_box);
-    }
-
-    let term_el = term_box
-        .id(term_id)
-        .debug_selector(move || term_debug.to_string())
-        .role(Role::Term)
-        .aria_label(term_a11y)
-        .child(item.term);
-
-    let detail_base = detail_box
-        .id(detail_id)
-        .debug_selector(move || detail_debug.to_string())
-        .role(Role::Definition)
-        .aria_label(detail_a11y);
-    let detail_el = match item.detail_element {
-        Some(custom) => detail_base.child(custom),
-        None => detail_base.child(item.detail),
-    };
-
+    let term_el = build_term_box(row_ctx, index, item.term, cx);
+    let detail_el = build_detail_box(
+        row_ctx,
+        index,
+        item.detail,
+        item.detail_element,
+        item.numeric,
+        cx,
+    );
     row.child(term_el).child(detail_el)
 }
 
 impl RenderOnce for DescriptionList {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
+        let surface = active_surface(cx, theme);
         let zero = zero_length(theme);
         let item_count = self.items.len();
 
@@ -274,17 +326,16 @@ impl RenderOnce for DescriptionList {
             list = list.text_size(font_size);
         }
 
+        let row_ctx = DescriptionRowCtx {
+            list_id: &self.id,
+            layout: self.layout,
+            divided: self.divided,
+            theme,
+            surface,
+        };
         for (index, item) in self.items.into_iter().enumerate() {
             let is_last = index + 1 == item_count;
-            list = list.child(render_description_item(
-                &self.id,
-                index,
-                item,
-                self.layout,
-                self.divided,
-                is_last,
-                theme,
-            ));
+            list = list.child(render_description_item(&row_ctx, index, item, is_last, cx));
         }
 
         list.style().refine(&self.refinement);

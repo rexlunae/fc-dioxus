@@ -5,7 +5,7 @@ use crate::{
     components::icon::IconSize,
     core::{
         icons::icon_svg_colored,
-        keys::activation_button,
+        keys::{ClickCallback, attach_click_activation, attach_tab_focus},
         styling::{
             CITATION_SOURCE_INDEX_SIZE_REMS, CITATION_SOURCE_MIN_WIDTH_REMS, CITE_BOX_EM,
             CITE_FONT_SIZE_EM, CITE_LINE_HEIGHT, CITE_MARGIN_INLINE_EM, CITE_PAD_INLINE_EM,
@@ -13,15 +13,15 @@ use crate::{
             relative_line_height, row_direction, scaled_length, tabular_nums, text_start,
             zero_length,
         },
+        surface::{SurfaceContext, SurfaceScope},
     },
 };
 use gpui::{
-    App, Bounds, ClickEvent, ElementId, FocusHandle, IntoElement, KeyboardClickEvent, Refineable,
-    RenderOnce, Role, SharedString, Stateful, StyleRefinement, Styled, Window, div, prelude::*,
+    App, ElementId, FocusHandle, IntoElement, Refineable, RenderOnce, Role, SharedString, Stateful,
+    StyleRefinement, Styled, Window, div, prelude::*,
 };
-use std::rc::Rc;
 
-type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type ClickHandler = ClickCallback;
 
 /// An inline numbered citation marker (`.fc-cite`), or a source card entry when
 /// placed inside a [`CitationList`] (`.fc-source` / `.fc-source__link`).
@@ -94,9 +94,9 @@ impl Citation {
     #[must_use]
     pub fn on_click(
         mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        handler: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_click = Some(Rc::new(handler));
+        self.on_click = Some(std::rc::Rc::new(handler));
         self
     }
 
@@ -106,7 +106,7 @@ impl Citation {
         format!("Source {}: {}", self.index, self.label)
     }
 
-    fn render_source_card(self, theme: Theme) -> Stateful<gpui::Div> {
+    fn render_source_card(self, theme: Theme) -> impl IntoElement {
         let direction = theme.direction();
         let zero = zero_length(theme);
         let focus_ring = focus_ring_shadows(theme);
@@ -114,9 +114,15 @@ impl Citation {
 
         let item_id: ElementId = (self.id.clone(), "item").into();
         let item_debug = item_id.clone();
-        let mut item = div().min_w(zero).flex_1();
+        let mut item = div()
+            .flex()
+            .flex_col()
+            .flex_grow_1()
+            .flex_shrink_1()
+            .min_w(zero)
+            .max_w_full();
         if let Some(min_w) = layout_rems(theme, CITATION_SOURCE_MIN_WIDTH_REMS) {
-            item = item.min_w(min_w);
+            item = item.flex_basis(min_w);
         }
         if let Some(radius) = theme.length(Token::RadiusLg) {
             item = item.rounded(radius);
@@ -133,11 +139,14 @@ impl Citation {
         let border_default = theme.color(Token::ColorBorderSubtle);
         let border_hover = theme.color(Token::ColorBorderStrong);
 
-        let mut link = row_direction(div().flex().items_center().w_full().min_w(zero), direction)
-            .bg(card_bg)
-            .text_color(theme.color(Token::ColorTextDefault))
-            .border_color(border_default)
-            .cursor_pointer();
+        let mut link = row_direction(
+            div().flex().items_center().w_full().h_full().min_w(zero),
+            direction,
+        )
+        .bg(card_bg)
+        .text_color(theme.color(Token::ColorTextDefault))
+        .border_color(border_default)
+        .cursor_pointer();
         if let Some(gap) = theme.length(Token::Space2) {
             link = link.gap(gap);
         }
@@ -183,10 +192,13 @@ impl Citation {
             self.on_click,
         );
 
-        item.id(item_id)
-            .debug_selector(move || item_debug.to_string())
-            .role(Role::ListItem)
-            .child(interactive)
+        SurfaceScope::new(
+            SurfaceContext::default_for(theme),
+            item.id(item_id)
+                .debug_selector(move || item_debug.to_string())
+                .role(Role::ListItem)
+                .child(interactive),
+        )
     }
 }
 
@@ -294,40 +306,12 @@ impl Styled for Citation {
 }
 
 fn attach_citation_interaction(
-    mut interactive: Stateful<gpui::Div>,
+    interactive: Stateful<gpui::Div>,
     focus_handle: Option<&FocusHandle>,
     handler: Option<ClickHandler>,
 ) -> Stateful<gpui::Div> {
-    if let Some(handle) = focus_handle {
-        interactive = interactive.track_focus(handle);
-    } else {
-        interactive = interactive.focusable().tab_stop(true);
-    }
-
-    if let Some(handler) = handler {
-        let click_handler = Rc::clone(&handler);
-        let key_handler = handler;
-        interactive = interactive
-            .on_click(move |event, window, cx| {
-                if matches!(event, ClickEvent::Keyboard(_)) {
-                    return;
-                }
-                cx.stop_propagation();
-                click_handler(event, window, cx);
-            })
-            .on_key_down(move |event, window, cx| {
-                if let Some(button) = activation_button(event) {
-                    window.prevent_default();
-                    cx.stop_propagation();
-                    let click = ClickEvent::Keyboard(KeyboardClickEvent {
-                        button,
-                        bounds: Bounds::default(),
-                    });
-                    key_handler(&click, window, cx);
-                }
-            });
-    }
-    interactive
+    let interactive = attach_tab_focus(interactive, focus_handle, true);
+    attach_click_activation(interactive, handler)
 }
 
 impl RenderOnce for Citation {
@@ -440,9 +424,17 @@ impl RenderOnce for CitationList {
         let direction = theme.direction();
         let zero = zero_length(theme);
 
-        let mut list = row_direction(div().flex().flex_wrap().w_full().min_w(zero), direction)
-            .m(zero)
-            .p(zero);
+        let mut list = row_direction(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_stretch()
+                .w_full()
+                .min_w(zero),
+            direction,
+        )
+        .m(zero)
+        .p(zero);
         if let Some(gap) = theme.length(Token::Space2) {
             list = list.gap(gap);
         }

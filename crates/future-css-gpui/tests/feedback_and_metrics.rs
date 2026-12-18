@@ -11,7 +11,7 @@ use future_css_gpui::{
         loading::{Loading, Progress, ProgressRing, RingSize, Skeleton, SkeletonShape},
         metric::{Metric, MetricTrend},
     },
-    testing::{A11yNode, a11y_snapshot},
+    testing::{A11yNode, a11y_snapshot, resolved_text_color},
 };
 use gpui::{
     Context, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Render,
@@ -546,4 +546,113 @@ fn skeleton_and_indeterminate_progress_render_under_reduced_motion_and_rtl(
         cx.debug_bounds("sk-block").is_some(),
         "reduced-motion Skeleton should render with layout bounds"
     );
+}
+
+// ---- Finding 8: Skeleton::last_line(true) aligns to inline-start in RTL ----
+
+struct SkeletonRtlFixture;
+
+impl Render for SkeletonRtlFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(loading_label) = AccessibleName::try_from("Loading summary").ok() else {
+            return div().into_any_element();
+        };
+        div()
+            .w(px(200.0))
+            .child(
+                Loading::new("rtl-loading", loading_label)
+                    .child(Skeleton::new("sk-line-full").shape(SkeletonShape::Text))
+                    .child(
+                        Skeleton::new("sk-line-last")
+                            .shape(SkeletonShape::Text)
+                            .last_line(true),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn skeleton_last_line_aligns_to_inline_start_in_ltr_and_rtl(cx: &mut TestAppContext) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let (_ltr_v, ltr_cx) = cx.add_window_view(|_, _| SkeletonRtlFixture);
+    ltr_cx.run_until_parked();
+    let ltr_full = ltr_cx.debug_bounds("sk-line-full");
+    let ltr_last = ltr_cx.debug_bounds("sk-line-last");
+    assert!(ltr_full.is_some() && ltr_last.is_some());
+    if let (Some(full), Some(last)) = (ltr_full, ltr_last) {
+        assert_eq!(
+            last.origin.x, full.origin.x,
+            "LTR last line starts at left edge: {last:?} vs {full:?}"
+        );
+        assert!(last.size.width < full.size.width);
+    }
+
+    cx.update(|cx| Theme::set_direction(cx, Direction::Rtl));
+    let (_rtl_v, rtl_cx) = cx.add_window_view(|_, _| SkeletonRtlFixture);
+    rtl_cx.run_until_parked();
+    let rtl_full = rtl_cx.debug_bounds("sk-line-full");
+    let rtl_last = rtl_cx.debug_bounds("sk-line-last");
+    assert!(rtl_full.is_some() && rtl_last.is_some());
+    if let (Some(full), Some(last)) = (rtl_full, rtl_last) {
+        assert!(
+            last.origin.x > full.origin.x,
+            "RTL last line must be inset from the left edge: {last:?} vs {full:?}"
+        );
+        let full_right = full.origin.x + full.size.width;
+        let last_right = last.origin.x + last.size.width;
+        assert!(
+            (full_right - last_right).abs() < px(0.5),
+            "RTL last line must align to right (inline-start) edge: full={full:?} last={last:?}"
+        );
+    }
+}
+
+// ---- Findings 1 & 2 (part): Alert Ghost ink propagation & dismiss FocusHandle tabbing ----
+
+struct AlertFocusAndSurfaceFixture {
+    dismiss_focus: FocusHandle,
+}
+
+impl Render for AlertFocusAndSurfaceFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        Alert::new("alert-surface-test", "Save failed")
+            .tone(AlertTone::Danger)
+            .actions(Button::new("alert-action-ghost", "Retry").variant(ButtonVariant::Ghost))
+            .dismiss_focus_handle(self.dismiss_focus.clone())
+            .on_dismiss(|_, _, _| {})
+    }
+}
+
+#[gpui::test]
+fn alert_propagates_surface_ink_to_ghost_actions_and_keeps_custom_dismiss_tabbable(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let dismiss_focus = cx.update(|cx| cx.focus_handle());
+    let (_view, view_cx) = cx.add_window_view(|_, _| AlertFocusAndSurfaceFixture {
+        dismiss_focus: dismiss_focus.clone(),
+    });
+    view_cx.run_until_parked();
+
+    let danger_fg = AlertTone::Danger.palette(Theme::new(Scheme::Light)).fg;
+    view_cx.read(|cx| {
+        assert_eq!(
+            resolved_text_color(cx, "alert-action-ghost"),
+            Some(danger_fg),
+            "Ghost button inside Danger Alert must inherit alert palette fg"
+        );
+    });
+
+    // Tab 1 hits Retry action button, Tab 2 reaches Alert dismiss button with raw FocusHandle.
+    let first = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    let second = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    assert!(first.is_some());
+    assert_eq!(second, Some(dismiss_focus));
 }

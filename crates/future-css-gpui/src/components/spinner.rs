@@ -11,6 +11,7 @@ use crate::{
             SPINNER_REDUCED_MOTION_SLOWDOWN, SPINNER_RING_DURATION_SCALE,
             SPINNER_SPARKLE_DURATION_SCALE, scaled_duration, scaled_length, zero_length,
         },
+        surface::{SurfaceContext, active_surface},
     },
 };
 use gpui::{
@@ -146,9 +147,13 @@ impl SpinnerTone {
     /// Resolves the stroke/fill colour in `theme`, or `None` for [`Self::Current`].
     #[must_use]
     pub fn color(self, theme: Theme) -> Option<Hsla> {
+        self.color_in_surface(SurfaceContext::default_for(theme))
+    }
+
+    pub(crate) const fn color_in_surface(self, surface: SurfaceContext) -> Option<Hsla> {
         match self {
-            Self::Accent => Some(theme.color(Token::ColorAccentText)),
-            Self::Muted => Some(theme.color(Token::ColorTextMuted)),
+            Self::Accent => Some(surface.accent),
+            Self::Muted => Some(surface.muted),
             Self::Current => None,
         }
     }
@@ -243,7 +248,7 @@ impl RenderOnce for Spinner {
         let min_stroke = theme
             .length(Token::BorderWidthThick)
             .unwrap_or_else(|| zero_length(theme));
-        let color = self.tone.color(theme);
+        let color = self.tone.color_in_surface(active_surface(cx, theme));
         let sparkle_start = theme.color(Token::ColorAccentBg);
         let sparkle_end = theme.color(Token::ColorInfoBg);
         let reduced_motion = cx.reduce_motion();
@@ -333,12 +338,15 @@ impl Styled for ShimmerText {
 impl RenderOnce for ShimmerText {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
-        let mut el = div().text_color(theme.color(Token::ColorTextMuted));
+        let fg = active_surface(cx, theme).muted;
+        let mut el = div().text_color(fg);
         el.style().refine(&self.refinement);
 
         let label = self.text.clone();
         el = el.child(self.text);
         if let Some(id) = self.id {
+            #[cfg(feature = "testing")]
+            crate::core::surface::record_resolved_text_color(cx, &id, fg);
             let id_for_debug = id.clone();
             el.id(id)
                 .debug_selector(move || id_for_debug.to_string())

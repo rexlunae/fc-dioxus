@@ -4,8 +4,11 @@
 use crate::{
     ActiveTheme, Direction, HeadingLevel, Theme, Token,
     components::layout::StackGap,
-    core::styling::{
-        apply_font_tokens, apply_type_token, ch_length, text_end, text_start, zero_length,
+    core::{
+        styling::{
+            apply_font_tokens, apply_type_token, ch_length, text_end, text_start, zero_length,
+        },
+        surface::{SurfaceContext, active_surface},
     },
 };
 use gpui::{
@@ -150,21 +153,28 @@ impl TextTone {
     /// The resolved foreground colour in `theme`, or `None` for [`Self::Inherit`].
     #[must_use]
     pub fn color(self, theme: Theme) -> Option<Hsla> {
-        let token = match self {
-            Self::Default => Token::ColorTextDefault,
-            Self::Muted => Token::ColorTextMuted,
-            Self::Subtle => Token::ColorTextSubtle,
-            Self::Accent => Token::ColorAccentText,
-            Self::Success => Token::ColorSuccessText,
-            Self::Warning => Token::ColorWarningText,
-            Self::Danger => Token::ColorDangerText,
+        self.color_in_surface(SurfaceContext::default_for(theme))
+    }
+
+    pub(crate) const fn color_in_surface(self, surface: SurfaceContext) -> Option<Hsla> {
+        Some(match self {
+            Self::Default => surface.fg,
+            Self::Muted => surface.muted,
+            Self::Subtle => surface.subtle,
+            Self::Accent => surface.accent,
+            Self::Success => surface.success,
+            Self::Warning => surface.warning,
+            Self::Danger => surface.danger,
             Self::Inherit => return None,
-        };
-        Some(theme.color(token))
+        })
     }
 
     pub(crate) fn apply<E: Styled>(self, el: E, theme: Theme) -> E {
-        match self.color(theme) {
+        self.apply_in_surface(el, SurfaceContext::default_for(theme))
+    }
+
+    pub(crate) fn apply_in_surface<E: Styled>(self, el: E, surface: SurfaceContext) -> E {
+        match self.color_in_surface(surface) {
             Some(color) => el.text_color(color),
             None => el,
         }
@@ -301,9 +311,10 @@ impl RenderOnce for Text {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
+        let surface = active_surface(cx, theme);
         let mut el = div();
         el = self.role.apply(el, theme);
-        el = self.tone.apply(el, theme);
+        el = self.tone.apply_in_surface(el, surface);
         el = self.align.apply(el, direction);
         if self.mono
             && let Some(family) = theme.font_family(Token::FontFamilyMono)
@@ -336,6 +347,10 @@ impl RenderOnce for Text {
         };
         el = el.child(shown);
         if let Some(id) = self.id {
+            #[cfg(feature = "testing")]
+            if let Some(color) = self.tone.color_in_surface(surface) {
+                crate::core::surface::record_resolved_text_color(cx, &id, color);
+            }
             let id_for_debug = id.clone();
             el.id(id)
                 .debug_selector(move || id_for_debug.to_string())
@@ -436,6 +451,7 @@ impl RenderOnce for Heading {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
+        let surface = active_surface(cx, theme);
         let (default_role, aria_level) = heading_role_and_rank(self.level);
         let role = self.role.unwrap_or(default_role);
         let default_tone = if self.level == HeadingLevel::H6 {
@@ -452,6 +468,11 @@ impl RenderOnce for Heading {
             self.text
         };
 
+        #[cfg(feature = "testing")]
+        if let Some(color) = tone.color_in_surface(surface) {
+            crate::core::surface::record_resolved_text_color(cx, &self.id, color);
+        }
+
         let id_for_debug = self.id.clone();
         let mut el = div()
             .id(self.id)
@@ -460,7 +481,7 @@ impl RenderOnce for Heading {
             .aria_level(aria_level)
             .aria_label(a11y_label);
         el = role.apply(el, theme);
-        el = tone.apply(el, theme);
+        el = tone.apply_in_surface(el, surface);
         el = self.align.apply(el, direction);
         if self.truncate {
             el = el.min_w(zero_length(theme)).truncate();
@@ -547,6 +568,7 @@ impl RenderOnce for Prose {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
+        let surface = active_surface(cx, theme);
         let measure_token = if self.wide {
             Token::SizeContentMax
         } else {
@@ -560,7 +582,7 @@ impl RenderOnce for Prose {
             el = el.gap(gap);
         }
         el = TextRole::Body.apply(el, theme);
-        el = self.tone.apply(el, theme);
+        el = self.tone.apply_in_surface(el, surface);
         el = text_start(el, direction);
         el.style().refine(&self.refinement);
         el = el.children(self.children);

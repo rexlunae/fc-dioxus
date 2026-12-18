@@ -11,7 +11,7 @@ use future_css_gpui::{
     },
     testing::{A11yNode, a11y_snapshot},
 };
-use gpui::{Context, IntoElement, Render, TestAppContext, Window, div, prelude::*};
+use gpui::{Context, IntoElement, Render, TestAppContext, Window, div, prelude::*, px};
 
 fn flatten_nodes(nodes: &[A11yNode]) -> Vec<&A11yNode> {
     let mut out = Vec::new();
@@ -517,4 +517,98 @@ fn avatar_status_dot_mirrors_inline_end_between_ltr_and_rtl(cx: &mut TestAppCont
         rtl_av.is_some_and(|av| rtl_dot.is_some_and(|dot| dot.origin.x == av.origin.x)),
         "RTL status dot sits at left (inline-end) edge: {rtl_av:?} vs {rtl_dot:?}"
     );
+}
+
+// ---- Finding 6: AvatarGroup border ring does not inflate layout or cancel Xs overlap ----
+
+struct AvatarGroupSizesOverlapFixture;
+
+impl Render for AvatarGroupSizesOverlapFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(p1) = AccessibleName::try_from("Alice").ok() else {
+            return div().into_any_element();
+        };
+        let Some(p2) = AccessibleName::try_from("Bob").ok() else {
+            return div().into_any_element();
+        };
+        let Some(p3) = AccessibleName::try_from("Carol").ok() else {
+            return div().into_any_element();
+        };
+        let Some(p4) = AccessibleName::try_from("Dave").ok() else {
+            return div().into_any_element();
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .child(
+                AvatarGroup::new("xs-group")
+                    .size(AvatarSize::Xs)
+                    .child(Avatar::new("xs-first", Alt::Text(p1)).size(AvatarSize::Xs))
+                    .child(Avatar::new("xs-second", Alt::Text(p2)).size(AvatarSize::Xs)),
+            )
+            .child(
+                AvatarGroup::new("md-group")
+                    .size(AvatarSize::Md)
+                    .child(Avatar::new("md-first", Alt::Text(p3)).size(AvatarSize::Md))
+                    .child(Avatar::new("md-second", Alt::Text(p4)).size(AvatarSize::Md)),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn avatar_group_preserves_slot_dimensions_and_twenty_percent_overlap_across_sizes_ltr_and_rtl(
+    cx: &mut TestAppContext,
+) {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        cx.update(|cx| Theme::install(cx, Scheme::Light));
+        cx.update(|cx| Theme::set_direction(cx, direction));
+        let (_view, view_cx) = cx.add_window_view(|_, _| AvatarGroupSizesOverlapFixture);
+        view_cx.run_until_parked();
+
+        // Xs is 1.25rem = 20px, 20% overlap = 4px (group height remains 20px, no border inflation).
+        let xs_group = view_cx.debug_bounds("xs-group");
+        let xs_first = view_cx.debug_bounds("xs-first");
+        let xs_second = view_cx.debug_bounds("xs-second");
+        assert!(xs_group.is_some() && xs_first.is_some() && xs_second.is_some());
+        if let (Some(group), Some(first), Some(second)) = (xs_group, xs_first, xs_second) {
+            assert_eq!(
+                first.size.width,
+                px(20.0),
+                "Xs first width must stay 20px in {direction:?}"
+            );
+            assert_eq!(
+                group.size.height,
+                px(20.0),
+                "Xs group height must stay 20px without border expansion in {direction:?}: {group:?}"
+            );
+            let overlap = if direction == Direction::Ltr {
+                first.origin.x + first.size.width - second.origin.x
+            } else {
+                second.origin.x + second.size.width - first.origin.x
+            };
+            assert!(
+                (overlap - px(4.0)).abs() < px(0.25),
+                "Xs overlap must remain 20% (4px) in {direction:?}, got {overlap:?}"
+            );
+        }
+
+        // Md is 2rem = 32px, 20% overlap = 6.4px.
+        let md_first = view_cx.debug_bounds("md-first");
+        let md_second = view_cx.debug_bounds("md-second");
+        assert!(md_first.is_some() && md_second.is_some());
+        if let (Some(first), Some(second)) = (md_first, md_second) {
+            let overlap = if direction == Direction::Ltr {
+                first.origin.x + first.size.width - second.origin.x
+            } else {
+                second.origin.x + second.size.width - first.origin.x
+            };
+            assert!(
+                (overlap - px(6.4)).abs() < px(0.25),
+                "Md overlap must remain 20% (6.4px) in {direction:?}, got {overlap:?}"
+            );
+        }
+    }
 }

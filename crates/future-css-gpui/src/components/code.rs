@@ -5,7 +5,7 @@ use crate::{
     components::icon::IconSize,
     core::{
         icons::icon_svg_colored,
-        keys::activation_button,
+        keys::{activation_button, attach_tab_focus},
         styling::{
             CODE_COPY_HOVER_MIX, INLINE_CODE_FONT_SIZE_EM, INLINE_CODE_PAD_INLINE_EM,
             focus_ring_shadows, line_height, mix, pad_block, pad_inline, row_direction,
@@ -413,26 +413,23 @@ fn build_copy_button(
     }
 
     let id_for_debug = id.clone();
-    let mut interactive = btn
-        .id(id)
-        .debug_selector(move || id_for_debug.to_string())
-        .role(Role::Button)
-        .aria_label(label)
-        .child(icon_svg_colored(
-            IconName::Copy,
-            icon_size,
-            Some(fg),
-            direction,
-        ))
-        .child("Copy")
-        .hover(move |s| s.bg(hover_bg))
-        .focus_visible(move |s| s.shadow(focus_ring));
-
-    if let Some(handle) = focus_handle {
-        interactive = interactive.track_focus(handle);
-    } else {
-        interactive = interactive.focusable().tab_stop(true);
-    }
+    let interactive = attach_tab_focus(
+        btn.id(id)
+            .debug_selector(move || id_for_debug.to_string())
+            .role(Role::Button)
+            .aria_label(label)
+            .child(icon_svg_colored(
+                IconName::Copy,
+                icon_size,
+                Some(fg),
+                direction,
+            ))
+            .child("Copy")
+            .hover(move |s| s.bg(hover_bg))
+            .focus_visible(move |s| s.shadow(focus_ring)),
+        focus_handle,
+        true,
+    );
 
     let click_code = code_to_copy.clone();
     let key_code = code_to_copy;

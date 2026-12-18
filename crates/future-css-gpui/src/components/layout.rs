@@ -3,11 +3,15 @@
 use crate::{
     AccessibleName, ActiveTheme, Clipped, Direction, Token,
     components::utilities::Surface,
-    core::styling::{
-        CONTAINER_DEFAULT_REMS, CONTAINER_NARROW_REMS, CONTAINER_WIDE_REMS, GRID_AUTO_DEFAULT_REMS,
-        GRID_AUTO_DENSE_REMS, GRID_AUTO_WIDE_REMS, RATIO_LANDSCAPE, RATIO_PORTRAIT, RATIO_SQUARE,
-        RATIO_STANDARD, RATIO_WIDE, SIDEBAR_DEFAULT_BASIS_REMS, SIDEBAR_MAIN_GROW, full_fraction,
-        justify_end, justify_start, layout_rems, pad_inline, row_direction, zero_length,
+    core::{
+        styling::{
+            CONTAINER_DEFAULT_REMS, CONTAINER_NARROW_REMS, CONTAINER_WIDE_REMS,
+            GRID_AUTO_DEFAULT_REMS, GRID_AUTO_DENSE_REMS, GRID_AUTO_WIDE_REMS, RATIO_LANDSCAPE,
+            RATIO_PORTRAIT, RATIO_SQUARE, RATIO_STANDARD, RATIO_WIDE, SIDEBAR_DEFAULT_BASIS_REMS,
+            SIDEBAR_MAIN_GROW, full_fraction, justify_end, justify_start, layout_rems, pad_inline,
+            row_direction, zero_length,
+        },
+        surface::{SurfaceContext, SurfaceScope},
     },
 };
 use gpui::{
@@ -157,10 +161,11 @@ impl RenderOnce for Stack {
         }
         el.style().refine(&self.refinement);
         el = el.children(self.children);
+        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            el.id(id).into_any_element()
+            SurfaceScope::new(context, el.id(id)).into_any_element()
         } else {
-            el.into_any_element()
+            SurfaceScope::new(context, el).into_any_element()
         }
     }
 }
@@ -357,10 +362,11 @@ impl RenderOnce for Cluster {
         }
         el.style().refine(&self.refinement);
         el = el.children(self.children);
+        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            el.id(id).into_any_element()
+            SurfaceScope::new(context, el.id(id)).into_any_element()
         } else {
-            el.into_any_element()
+            SurfaceScope::new(context, el).into_any_element()
         }
     }
 }
@@ -461,10 +467,11 @@ impl RenderOnce for Inline {
         el = self.align.apply(el);
         el.style().refine(&self.refinement);
         el = el.children(self.children);
+        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            el.id(id).into_any_element()
+            SurfaceScope::new(context, el.id(id)).into_any_element()
         } else {
-            el.into_any_element()
+            SurfaceScope::new(context, el).into_any_element()
         }
     }
 }
@@ -619,7 +626,7 @@ impl RenderOnce for GridAuto {
                         i16::try_from((index / cols_usize).saturating_add(1)).unwrap_or(i16::MAX);
                     let col_offset = index % cols_usize;
                     let col = i16::try_from(cols_usize.saturating_sub(col_offset)).unwrap_or(1);
-                    grid = grid.child(div().row_start(row).col_start(col).child(child));
+                    grid = grid.child(div().row_start(row).col_start(col).min_w(zero).child(child));
                 }
             } else {
                 grid = grid.children(self.children);
@@ -737,12 +744,7 @@ impl RenderOnce for SidebarLayout {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let zero = zero_length(theme);
-        let flow_dir = if (theme.direction() == Direction::Rtl) ^ self.sidebar_end {
-            Direction::Rtl
-        } else {
-            Direction::Ltr
-        };
-        let mut el = row_direction(div().flex().flex_wrap(), flow_dir)
+        let mut el = row_direction(div().flex().flex_wrap(), theme.direction())
             .w_full()
             .min_w(zero);
         if let Some(gap) = theme.length(self.gap.token()) {
@@ -752,20 +754,34 @@ impl RenderOnce for SidebarLayout {
         let basis = self
             .sidebar_basis
             .or_else(|| layout_rems(theme, SIDEBAR_DEFAULT_BASIS_REMS));
-        if let Some(sidebar) = self.sidebar {
-            let mut side_box = div().flex_grow_1().min_w(zero).child(sidebar);
+        let side_box = self.sidebar.map(|sidebar| {
+            let mut side = div().flex_grow_1().min_w(zero).child(sidebar);
             if let Some(basis) = basis {
-                side_box = side_box.flex_basis(basis);
+                side = side.flex_basis(basis);
             }
-            el = el.child(side_box);
-        }
-        if let Some(main) = self.main {
-            let main_box = div()
+            side
+        });
+        let main_box = self.main.map(|main| {
+            div()
                 .flex_grow(SIDEBAR_MAIN_GROW)
                 .flex_basis(zero)
                 .min_w(zero)
-                .child(main);
-            el = el.child(main_box);
+                .child(main)
+        });
+        if self.sidebar_end {
+            if let Some(main_col) = main_box {
+                el = el.child(main_col);
+            }
+            if let Some(side_col) = side_box {
+                el = el.child(side_col);
+            }
+        } else {
+            if let Some(side_col) = side_box {
+                el = el.child(side_col);
+            }
+            if let Some(main_col) = main_box {
+                el = el.child(main_col);
+            }
         }
 
         el.style().refine(&self.refinement);
@@ -870,10 +886,11 @@ impl RenderOnce for Container {
         }
         el.style().refine(&self.refinement);
         el = el.children(self.children);
+        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            el.id(id).into_any_element()
+            SurfaceScope::new(context, el.id(id)).into_any_element()
         } else {
-            el.into_any_element()
+            SurfaceScope::new(context, el).into_any_element()
         }
     }
 }
@@ -1300,10 +1317,11 @@ impl RenderOnce for SurfaceBox {
         }
         el.style().refine(&self.refinement);
         el = el.children(self.children);
+        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            el.id(id).into_any_element()
+            SurfaceScope::new(context, el.id(id)).into_any_element()
         } else {
-            el.into_any_element()
+            SurfaceScope::new(context, el).into_any_element()
         }
     }
 }
@@ -1432,12 +1450,13 @@ impl Styled for Clamp {
 }
 
 impl RenderOnce for Clamp {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.fc_theme();
         let count = match self.lines {
             ClampLines::Two => 2,
             ClampLines::Three => 3,
         };
-        let mut el = div().line_clamp(count);
+        let mut el = div().min_w(zero_length(theme)).line_clamp(count);
         el.style().refine(&self.refinement);
         let full = self.text.full_text().to_owned();
         el = el.child(full.clone());
