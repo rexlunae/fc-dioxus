@@ -569,6 +569,65 @@ fn build_gutter(id: &ElementId, line_count: usize, theme: Theme) -> Stateful<gpu
         .debug_selector(move || gutter_debug.to_string())
 }
 
+fn build_source_element(
+    id: &ElementId,
+    code: SharedString,
+    runs: Vec<(Range<usize>, HighlightStyle)>,
+    scroll: bool,
+    theme: Theme,
+) -> Stateful<gpui::Div> {
+    let zero = zero_length(theme);
+    let source_id: ElementId = (id.clone(), "source").into();
+    let source_debug = source_id.clone();
+    let code_a11y = code.clone();
+    let styled_code = if runs.is_empty() {
+        StyledText::new(code)
+    } else {
+        StyledText::new(code).with_highlights(runs)
+    };
+
+    let mut source_el = div()
+        .flex_1()
+        .min_w(zero)
+        .text_left()
+        .text_color(theme.color(Token::CodeFg));
+    if let Some(pad_y) = theme.length(Token::Space3) {
+        source_el = pad_block(source_el, pad_y);
+    }
+    if let Some(pad_x) = theme.length(Token::Space4) {
+        source_el = pad_inline(source_el, pad_x);
+    }
+    if let Some(mono) = theme.font_family(Token::FontFamilyMono) {
+        source_el = source_el.font_family(mono);
+    }
+    if let Some(size) = theme.length(Token::FontSizeSm) {
+        source_el = source_el.text_size(size);
+    }
+    if let Some(lh) = line_height(theme, Token::LineHeightSnug) {
+        source_el = source_el.line_height(lh);
+    }
+    if scroll {
+        source_el = source_el.whitespace_nowrap();
+    }
+
+    let mut stateful_source = source_el
+        .id(source_id)
+        .debug_selector(move || source_debug.to_string())
+        .role(Role::Code)
+        .aria_label(code_a11y);
+    if scroll {
+        let focus_ring = focus_ring_shadows(theme);
+        stateful_source = stateful_source
+            .overflow_x_scroll()
+            .overflow_y_hidden()
+            .focusable()
+            .tab_stop(true)
+            .focus_visible(move |s| s.shadow(focus_ring));
+    }
+
+    stateful_source.child(styled_code)
+}
+
 impl RenderOnce for CodeBlock {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
@@ -619,48 +678,13 @@ impl RenderOnce for CodeBlock {
             let line_count = self.code.split('\n').count().max(1);
             body = body.child(build_gutter(&self.id, line_count, theme));
         }
-
-        let source_id: ElementId = (self.id.clone(), "source").into();
-        let source_debug = source_id.clone();
-        let code_a11y = self.code.clone();
-        let styled_code = if runs.is_empty() {
-            StyledText::new(self.code)
-        } else {
-            StyledText::new(self.code).with_highlights(runs)
-        };
-
-        let mut source_el = div()
-            .flex_1()
-            .min_w(zero)
-            .text_left()
-            .text_color(theme.color(Token::CodeFg));
-        if let Some(pad_y) = theme.length(Token::Space3) {
-            source_el = pad_block(source_el, pad_y);
-        }
-        if let Some(pad_x) = theme.length(Token::Space4) {
-            source_el = pad_inline(source_el, pad_x);
-        }
-        if let Some(mono) = theme.font_family(Token::FontFamilyMono) {
-            source_el = source_el.font_family(mono);
-        }
-        if let Some(size) = theme.length(Token::FontSizeSm) {
-            source_el = source_el.text_size(size);
-        }
-        if let Some(lh) = line_height(theme, Token::LineHeightSnug) {
-            source_el = source_el.line_height(lh);
-        }
-        if self.scroll {
-            source_el = source_el.whitespace_nowrap();
-        }
-
-        body = body.child(
-            source_el
-                .id(source_id)
-                .debug_selector(move || source_debug.to_string())
-                .role(Role::Code)
-                .aria_label(code_a11y)
-                .child(styled_code),
-        );
+        body = body.child(build_source_element(
+            &self.id,
+            self.code,
+            runs,
+            self.scroll,
+            theme,
+        ));
 
         shell = shell.child(body);
         shell.style().refine(&self.refinement);
@@ -678,5 +702,41 @@ impl RenderOnce for CodeBlock {
             .debug_selector(move || id_for_debug.to_string())
             .role(Role::Region)
             .aria_label(region_label)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Scheme;
+
+    #[test]
+    fn code_block_scroll_sets_horizontal_scroll_overflow_and_nowrap() {
+        let theme = Theme::new(Scheme::Light);
+        let id = ElementId::from("unit-cb");
+
+        let mut wrapped = build_source_element(
+            &id,
+            SharedString::from("let x = 1;"),
+            Vec::new(),
+            false,
+            theme,
+        );
+        assert_eq!(wrapped.style().overflow.x, None);
+        assert_eq!(wrapped.style().text.white_space, None);
+
+        let mut scrolled = build_source_element(
+            &id,
+            SharedString::from("let x = 1;"),
+            Vec::new(),
+            true,
+            theme,
+        );
+        assert_eq!(scrolled.style().overflow.x, Some(gpui::Overflow::Scroll));
+        assert_eq!(scrolled.style().overflow.y, Some(gpui::Overflow::Hidden));
+        assert_eq!(
+            scrolled.style().text.white_space,
+            Some(gpui::WhiteSpace::Nowrap)
+        );
     }
 }

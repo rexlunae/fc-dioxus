@@ -521,3 +521,72 @@ fn highlight_runs_produce_valid_sorted_utf8_boundaries_and_theme_tokens() {
         );
     }
 }
+
+const LONG_SINGLE_LINE: &str = "let long_identifier_value = \"one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen\";";
+
+struct ScrollableCodeBlockFixture {
+    scroll: bool,
+}
+
+impl Render for ScrollableCodeBlockFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(200.0)).child(
+            CodeBlock::new("scroll-cb", LONG_SINGLE_LINE)
+                .language(Some("rust"))
+                .scroll(self.scroll),
+        )
+    }
+}
+
+#[gpui::test]
+fn code_block_scroll_keeps_single_line_height_and_focusable_scroll_region(cx: &mut TestAppContext) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+
+    let (_wrap_view, wrap_cx) =
+        cx.add_window_view(|_, _| ScrollableCodeBlockFixture { scroll: false });
+    wrap_cx.run_until_parked();
+    let wrap_bounds = wrap_cx.debug_bounds("scroll-cb-source");
+    let wrap_focus = wrap_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+
+    let (_scroll_view, scroll_cx) =
+        cx.add_window_view(|_, _| ScrollableCodeBlockFixture { scroll: true });
+    let scroll_tree = a11y_snapshot(scroll_cx).unwrap_or_default();
+    let scroll_flat = flatten_nodes(&scroll_tree);
+    let scroll_bounds = scroll_cx.debug_bounds("scroll-cb-source");
+    let scroll_focus = scroll_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+
+    assert!(
+        scroll_flat
+            .iter()
+            .any(|node| node.role == "Code" && node.name.as_deref() == Some(LONG_SINGLE_LINE)),
+        "scrollable CodeBlock must expose Role::Code with full source text: {scroll_tree:?}"
+    );
+    assert!(
+        wrap_bounds.is_some() && scroll_bounds.is_some(),
+        "expected bounds for wrapped ({wrap_bounds:?}) and scrollable ({scroll_bounds:?}) code"
+    );
+    if let (Some(wrapped), Some(scrolled)) = (wrap_bounds, scroll_bounds) {
+        assert!(
+            scrolled.size.height < wrapped.size.height,
+            "scroll(true) single line ({scrolled:?}) must stay shorter than wrapped block ({wrapped:?})"
+        );
+        assert!(
+            scrolled.size.width <= px(200.0),
+            "scroll(true) viewport ({scrolled:?}) must stay constrained to container width"
+        );
+    }
+    assert!(
+        wrap_focus.is_none(),
+        "wrapped CodeBlock without controls should not be a tab stop"
+    );
+    assert!(
+        scroll_focus.is_some(),
+        "scroll(true) CodeBlock source region must be keyboard focusable for horizontal scrolling"
+    );
+}
