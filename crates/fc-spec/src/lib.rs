@@ -16,7 +16,12 @@ pub mod date;
 pub mod roving;
 pub mod sort;
 pub mod splitter;
+pub mod state;
+pub mod text;
 pub mod url;
+
+pub use state::{HeadingLevel, Lifecycle, MessageRole};
+pub use text::{AccessibleName, Alt, ClipMode, Clipped, EmptyName};
 
 /// The orientation of a component.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
