@@ -73,6 +73,29 @@ const DEFAULT_HOVER_OVERLAY_OPACITY: f32 = 0.08;
 const DEFAULT_PRESSED_OVERLAY_OPACITY: f32 = 0.12;
 const FOCUS_RING_REM_PX: f32 = 16.0;
 
+/// Mix ratios from `alert.css`.
+pub(crate) const ALERT_BORDER_MIX: f32 = 0.35;
+pub(crate) const ALERT_DISMISS_HOVER_MIX: f32 = 0.10;
+
+/// Max inline measure in `rem` from `empty-state.css`.
+pub(crate) const EMPTY_STATE_MAX_WIDTH_REMS: f32 = 28.0;
+
+/// Scales, ratios, and durations from `loading.css`.
+pub(crate) const SKELETON_SHIMMER_DURATION_SCALE: f32 = 8.0; // 1.6s
+pub(crate) const SKELETON_SHIMMER_HIGHLIGHT_MIX: f32 = 0.60;
+pub(crate) const SKELETON_TEXT_HEIGHT_RATIO: f32 = 0.75;
+pub(crate) const SKELETON_TEXT_MARGIN_RATIO: f32 = 0.125;
+pub(crate) const SKELETON_TEXT_LAST_WIDTH_FRACTION: f32 = 0.70;
+pub(crate) const SKELETON_CIRCLE_REMS: f32 = 2.5;
+pub(crate) const SKELETON_BLOCK_REMS: f32 = 8.0;
+pub(crate) const PROGRESS_SWEEP_DURATION_SCALE: f32 = 7.0; // 1.4s
+pub(crate) const PROGRESS_RING_SM_SIZE_REMS: f32 = 1.5;
+pub(crate) const PROGRESS_RING_SM_STROKE_REMS: f32 = 0.1875;
+pub(crate) const PROGRESS_RING_MD_SIZE_REMS: f32 = 2.5;
+pub(crate) const PROGRESS_RING_MD_STROKE_REMS: f32 = 0.25;
+pub(crate) const PROGRESS_RING_LG_SIZE_REMS: f32 = 4.0;
+pub(crate) const PROGRESS_RING_LG_STROKE_REMS: f32 = 0.375;
+
 /// Background surface tokens from `utilities.css` and `tokens.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum SurfaceKind {
@@ -380,6 +403,25 @@ pub(crate) fn zero_length(theme: Theme) -> AbsoluteLength {
 #[must_use]
 pub(crate) fn full_fraction() -> DefiniteLength {
     gpui::relative(1.0)
+}
+
+/// Clamped container fraction in `0.0..=1.0`.
+#[must_use]
+pub(crate) fn relative_fraction(fraction: f32) -> DefiniteLength {
+    let clamped = if fraction.is_finite() {
+        fraction.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    gpui::relative(clamped)
+}
+
+/// Resolves a multiple of the body line-height box (`1lh` = `--fc-font-size-md` ×
+/// `--fc-line-height-normal`) from `theme`.
+#[must_use]
+pub(crate) fn body_line_box(theme: Theme, multiple: f32) -> Option<AbsoluteLength> {
+    let lh = theme.number(Token::LineHeightNormal).unwrap_or(1.5);
+    scaled_length(theme, Token::FontSizeMd, lh * multiple)
 }
 
 /// Scales the root `1rem` spacing unit (`Token::Space4`) for layout measures

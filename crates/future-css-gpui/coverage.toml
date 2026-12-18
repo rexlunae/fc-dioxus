@@ -2,7 +2,7 @@
 # tools/gpui-coverage.mjs in cargo xtask check. `reviewed` is the first 16 hex digits
 # of the sha256 of the CSS the port was last checked against.
 "components/agent-status.css" = { status = "pending", reason = "not started" }
-"components/alert.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/alert.css" = { status = "done", reviewed = "86ba085af5a38c69" }
 "components/app.css" = { status = "pending", reason = "not started" }
 "components/approval.css" = { status = "pending", reason = "not started" }
 "components/avatar.css" = { status = "done", reviewed = "c84791ee5e59d501" }
@@ -27,7 +27,7 @@
 "components/disclosure.css" = { status = "pending", reason = "not started" }
 "components/divider.css" = { status = "done", reviewed = "f21bc936963bd9a8" }
 "components/editor.css" = { status = "pending", reason = "not started" }
-"components/empty-state.css" = { status = "pending", reason = "not started" }
+"components/empty-state.css" = { status = "done", reviewed = "16dbdcdfe4b1f69c" }
 "components/fab.css" = { status = "pending", reason = "not started" }
 "components/field.css" = { status = "pending", reason = "not started" }
 "components/form-variants.css" = { status = "pending", reason = "not started" }
@@ -35,10 +35,10 @@
 "components/grid.css" = { status = "pending", reason = "not started" }
 "components/icon.css" = { status = "done", reviewed = "1d89c3c7ad88b7c3" }
 "components/list.css" = { status = "pending", reason = "not started" }
-"components/loading.css" = { status = "pending", reason = "not started" }
+"components/loading.css" = { status = "done", reviewed = "0812e87ff4889995" }
 "components/masthead.css" = { status = "pending", reason = "not started" }
 "components/menu.css" = { status = "pending", reason = "not started" }
-"components/metric.css" = { status = "pending", reason = "not started" }
+"components/metric.css" = { status = "done", reviewed = "58d53898b38449fe" }
 "components/multiselect.css" = { status = "pending", reason = "not started" }
 "components/nav.css" = { status = "pending", reason = "not started" }
 "components/navbar.css" = { status = "pending", reason = "not started" }
