@@ -71,12 +71,39 @@ pub struct Font {
     pub family: Token,
 }
 
+/// A two-stop linear gradient collapsed from an upstream theme background image.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LinearGradient {
+    /// Gradient angle in CSS degrees (`0.0` = up, `90.0` = right, `180.0` = down).
+    pub angle_deg: f32,
+    /// First parsed colour stop.
+    pub start: Rgba,
+    /// Last parsed colour stop.
+    pub end: Rgba,
+}
+
+/// A CSS border line style used by theme surface tokens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BorderStyle {
+    /// `solid`.
+    Solid,
+    /// `dashed`.
+    Dashed,
+}
+
 /// A token's value as typed data.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Value {
+    /// An explicit `none` value.
+    None,
     /// A colour.
     Color(Rgba),
+    /// A two-stop linear gradient.
+    Gradient(LinearGradient),
+    /// A border line style.
+    BorderStyle(BorderStyle),
     /// A length.
     Length(Length),
     /// A unitless number, including a bare `0`.
