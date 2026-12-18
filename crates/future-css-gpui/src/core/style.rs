@@ -4,11 +4,28 @@
 
 use crate::{Direction, Theme, Token};
 use fc_tokens::{Length as TokenLength, Value};
-use gpui::{AbsoluteLength, DefiniteLength, Hsla, Length, Styled};
+use gpui::{AbsoluteLength, DefiniteLength, FontWeight, Hsla, Length, SharedString, Styled};
 
 /// Estimated ratio of `1ch` (width of `0`) to `1em` for font-relative measures
 /// (`--fc-size-measure`, `--fc-size-content-max`) in gpui layout.
 const CH_TO_EM_RATIO: f32 = 0.55;
+
+/// CSS `rem` measure constants from `layout.css`, scaled from `Token::Space4` (`1rem`).
+pub(crate) const GRID_AUTO_DENSE_REMS: f32 = 12.0;
+pub(crate) const GRID_AUTO_DEFAULT_REMS: f32 = 16.0;
+pub(crate) const GRID_AUTO_WIDE_REMS: f32 = 24.0;
+pub(crate) const SIDEBAR_DEFAULT_BASIS_REMS: f32 = 20.0;
+pub(crate) const CONTAINER_NARROW_REMS: f32 = 48.0;
+pub(crate) const CONTAINER_DEFAULT_REMS: f32 = 80.0;
+pub(crate) const CONTAINER_WIDE_REMS: f32 = 90.0;
+pub(crate) const SIDEBAR_MAIN_GROW: f32 = 999.0;
+
+/// Common aspect ratios for [`crate::components::layout::Frame`].
+pub(crate) const RATIO_SQUARE: f32 = 1.0;
+pub(crate) const RATIO_STANDARD: f32 = 4.0 / 3.0;
+pub(crate) const RATIO_LANDSCAPE: f32 = 16.0 / 9.0;
+pub(crate) const RATIO_WIDE: f32 = 21.0 / 9.0;
+pub(crate) const RATIO_PORTRAIT: f32 = 3.0 / 4.0;
 
 /// Background surface tokens from `utilities.css` and `tokens.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -56,6 +73,16 @@ pub(crate) fn pad_end<E: Styled>(
     } else {
         el.pr(length)
     }
+}
+
+/// Applies symmetric inline (horizontal) padding (`padding-inline`).
+pub(crate) fn pad_inline<E: Styled>(el: E, length: impl Into<DefiniteLength> + Clone) -> E {
+    el.px(length)
+}
+
+/// Applies symmetric block (vertical) padding (`padding-block`).
+pub(crate) fn pad_block<E: Styled>(el: E, length: impl Into<DefiniteLength> + Clone) -> E {
+    el.py(length)
 }
 
 /// Applies inline-start margin, mirroring left/right when `direction` is RTL.
@@ -179,6 +206,164 @@ pub(crate) fn surface_bg(theme: Theme, kind: SurfaceKind) -> Hsla {
         SurfaceKind::Inverse => Token::ColorBgInverse,
     };
     theme.color(token)
+}
+
+/// Zero length derived from `Token::Space0`.
+#[must_use]
+pub(crate) fn zero_length(theme: Theme) -> AbsoluteLength {
+    theme
+        .length(Token::Space0)
+        .unwrap_or_else(|| gpui::px(0.0).into())
+}
+
+/// Full container fraction (`100%`).
+#[must_use]
+pub(crate) fn full_fraction() -> DefiniteLength {
+    gpui::relative(1.0)
+}
+
+/// Scales the root `1rem` spacing unit (`Token::Space4`) for layout measures
+/// declared in `rem` in `layout.css`.
+#[must_use]
+pub(crate) fn layout_rems(theme: Theme, multiple: f32) -> Option<AbsoluteLength> {
+    scaled_length(theme, Token::Space4, multiple)
+}
+
+/// Sets horizontal flex flow, reversing item order when `direction` is RTL.
+pub(crate) fn row_direction<E: Styled>(el: E, direction: Direction) -> E {
+    if direction == Direction::Rtl {
+        el.flex_row_reverse()
+    } else {
+        el.flex_row()
+    }
+}
+
+/// Packs flex items at inline-start (`justify-start` in LTR, `justify-end` in RTL).
+pub(crate) fn justify_start<E: Styled>(el: E, direction: Direction) -> E {
+    if direction == Direction::Rtl {
+        el.justify_end()
+    } else {
+        el.justify_start()
+    }
+}
+
+/// Packs flex items at inline-end (`justify-end` in LTR, `justify-start` in RTL).
+pub(crate) fn justify_end<E: Styled>(el: E, direction: Direction) -> E {
+    if direction == Direction::Rtl {
+        el.justify_start()
+    } else {
+        el.justify_end()
+    }
+}
+
+/// Aligns text to inline-start (left in LTR, right in RTL).
+pub(crate) fn text_start<E: Styled>(el: E, direction: Direction) -> E {
+    if direction == Direction::Rtl {
+        el.text_right()
+    } else {
+        el.text_left()
+    }
+}
+
+/// Aligns text to inline-end (right in LTR, left in RTL).
+pub(crate) fn text_end<E: Styled>(el: E, direction: Direction) -> E {
+    if direction == Direction::Rtl {
+        el.text_left()
+    } else {
+        el.text_right()
+    }
+}
+
+/// Applies explicit font tokens (family, size, weight, line height) from `theme`.
+pub(crate) fn apply_font_tokens<E: Styled>(
+    mut el: E,
+    theme: Theme,
+    family: Token,
+    size: Token,
+    weight: Token,
+    lh: Token,
+) -> E {
+    if let Some(name) = theme.font_family(family) {
+        el = el.font_family(name);
+    }
+    if let Some(font_size) = theme.length(size) {
+        el = el.text_size(font_size);
+    }
+    el = el.font_weight(theme.font_weight(weight));
+    if let Some(lh) = line_height(theme, lh) {
+        el = el.line_height(lh);
+    }
+    el
+}
+
+/// Resolves a composite `--fc-type-*` [`Value::Font`] token and applies its
+/// family, size, weight, and line height to `el`.
+pub(crate) fn apply_type_token<E: Styled>(el: E, theme: Theme, type_token: Token) -> E {
+    if let Value::Font(font) = type_token.resolve_in(
+        theme.design(),
+        theme.palette(),
+        theme.scheme(),
+        theme.contrast(),
+    ) {
+        apply_font_tokens(
+            el,
+            theme,
+            font.family,
+            font.size,
+            font.weight,
+            font.line_height,
+        )
+    } else {
+        el
+    }
+}
+
+/// Resolved font metrics for a composite `--fc-type-*` token.
+#[derive(Debug, Clone)]
+pub(crate) struct FontParts {
+    pub(crate) family: Option<SharedString>,
+    pub(crate) size: Option<AbsoluteLength>,
+    pub(crate) weight: FontWeight,
+    pub(crate) line_height: Option<DefiniteLength>,
+}
+
+/// Extracts resolved font fields from a `--fc-type-*` token.
+#[must_use]
+pub(crate) fn type_font_parts(theme: Theme, type_token: Token) -> Option<FontParts> {
+    match type_token.resolve_in(
+        theme.design(),
+        theme.palette(),
+        theme.scheme(),
+        theme.contrast(),
+    ) {
+        Value::Font(font) => Some(FontParts {
+            family: theme.font_family(font.family),
+            size: theme.length(font.size),
+            weight: theme.font_weight(font.weight),
+            line_height: line_height(theme, font.line_height),
+        }),
+        _ => None,
+    }
+}
+
+/// Applies `.fc-u-visually-hidden` styling from `utilities.css`:
+/// positioned out of flow in a `1px` (`--fc-space-px`) clipped box with negative
+/// margin so assistive technology keeps the content without affecting visual layout.
+pub(crate) fn visually_hidden<E: Styled>(mut el: E, theme: Theme) -> E {
+    let zero = zero_length(theme);
+    el = el
+        .absolute()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .p(zero)
+        .border(zero);
+    if let Some(one_px) = theme.length(Token::SpacePx) {
+        el = el.w(one_px).h(one_px);
+    }
+    if let Some(neg_px) = scaled_length(theme, Token::SpacePx, -1.0) {
+        el = el.m(neg_px);
+    }
+    el
 }
 
 #[cfg(test)]
@@ -327,5 +512,73 @@ mod tests {
         rtl_cx.run_until_parked();
         let rtl_bounds = rtl_cx.debug_bounds("inner");
         assert_eq!(rtl_bounds.map(|b| b.origin.x), Some(px(0.0)));
+    }
+
+    #[test]
+    fn layout_rems_direction_helpers_and_type_tokens_resolve() {
+        let theme = Theme::new(Scheme::Light);
+        assert_eq!(
+            layout_rems(theme, SIDEBAR_DEFAULT_BASIS_REMS),
+            Some(rems(20.0).into())
+        );
+        assert_eq!(zero_length(theme), px(0.0).into());
+
+        let mut ltr_row = row_direction(div(), Direction::Ltr);
+        assert_eq!(
+            ltr_row.style().flex_direction,
+            Some(gpui::FlexDirection::Row)
+        );
+        let mut rtl_row = row_direction(div(), Direction::Rtl);
+        assert_eq!(
+            rtl_row.style().flex_direction,
+            Some(gpui::FlexDirection::RowReverse)
+        );
+
+        let mut ltr_start = justify_start(div(), Direction::Ltr);
+        assert_eq!(
+            ltr_start.style().justify_content,
+            Some(gpui::JustifyContent::Start)
+        );
+        let mut rtl_start = justify_start(div(), Direction::Rtl);
+        assert_eq!(
+            rtl_start.style().justify_content,
+            Some(gpui::JustifyContent::End)
+        );
+        let mut rtl_end = justify_end(div(), Direction::Rtl);
+        assert_eq!(
+            rtl_end.style().justify_content,
+            Some(gpui::JustifyContent::Start)
+        );
+
+        let mut ltr_txt = text_start(div(), Direction::Ltr);
+        assert_eq!(ltr_txt.style().text.text_align, Some(gpui::TextAlign::Left));
+        let mut rtl_txt = text_start(div(), Direction::Rtl);
+        assert_eq!(
+            rtl_txt.style().text.text_align,
+            Some(gpui::TextAlign::Right)
+        );
+        let mut rtl_txt_end = text_end(div(), Direction::Rtl);
+        assert_eq!(
+            rtl_txt_end.style().text.text_align,
+            Some(gpui::TextAlign::Left)
+        );
+
+        let mut typed = apply_type_token(div(), theme, Token::TypeHeading1);
+        assert_eq!(
+            typed.style().text.font_size,
+            theme.length(Token::FontSize4xl)
+        );
+        assert_eq!(
+            typed.style().text.font_weight,
+            Some(theme.font_weight(Token::FontWeightSemibold))
+        );
+        assert!(type_font_parts(theme, Token::ColorAccentBg).is_none());
+
+        let mut hidden = visually_hidden(div(), theme);
+        assert_eq!(hidden.style().position, Some(gpui::Position::Absolute));
+        assert_eq!(
+            hidden.style().size.width,
+            theme.length(Token::SpacePx).map(Into::into)
+        );
     }
 }

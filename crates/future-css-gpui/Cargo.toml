@@ -67,3 +67,7 @@ required-features = ["testing"]
 [[test]]
 name = "theme_and_core"
 required-features = ["testing"]
+
+[[test]]
+name = "layout_and_type"
+required-features = ["testing"]

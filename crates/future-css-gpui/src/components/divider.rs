@@ -1,6 +1,9 @@
 //! A thematic break or a vertical separator, matching upstream's divider.css.
 
-use crate::{ActiveTheme, Orientation, Token};
+use crate::{
+    ActiveTheme, Orientation, Token,
+    core::styling::{border_start, margin_start},
+};
 use gpui::{App, ElementId, IntoElement, RenderOnce, Role, Window, div, prelude::*};
 
 /// Inset of a horizontal divider (`fc-divider--inset`, `fc-divider--middle`).
@@ -55,20 +58,23 @@ impl Divider {
 impl RenderOnce for Divider {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
+        let direction = theme.direction();
         let space = theme.length(Token::Space2);
         let rule = theme.length(Token::BorderWidthThin);
+        let id_for_debug = self.id.clone();
         let mut el = div()
             .id(self.id)
+            .debug_selector(move || id_for_debug.to_string())
             .role(Role::Splitter)
             .flex_shrink_0()
             .self_stretch()
             .border_color(theme.color(Token::ColorBorderSubtle));
-        // gpui has no logical properties or layout direction yet, so inline-start is
-        // the left edge. Mirroring for right-to-left is tracked in the coverage manifest.
+        // Logical inline edges (`margin_start` / `border_start`) mirror left/right
+        // automatically when `Theme::direction()` is `Direction::Rtl`.
         if self.orientation == Orientation::Vertical {
             el = el.aria_orientation(gpui::Orientation::Vertical);
             if let Some(rule) = rule {
-                el = el.border_l(rule);
+                el = border_start(el, direction, rule);
             }
             if let Some(space) = space {
                 el = el.mx(space);
@@ -91,7 +97,7 @@ impl RenderOnce for Divider {
                 DividerInset::None => {}
                 DividerInset::Inset => {
                     if let Some(inset) = theme.length(Token::Space12) {
-                        el = el.ml(inset);
+                        el = margin_start(el, direction, inset);
                     }
                 }
                 DividerInset::Middle => {
