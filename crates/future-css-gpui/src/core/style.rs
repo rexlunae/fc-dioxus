@@ -43,6 +43,8 @@ pub(crate) const SPINNER_PULSE_DURATION_SCALE: f32 = 8.0; // 1.6s
 pub(crate) const SPINNER_BARS_DURATION_SCALE: f32 = 5.0; // 1.0s
 pub(crate) const SPINNER_ORBIT_DURATION_SCALE: f32 = 7.0; // 1.4s
 pub(crate) const SPINNER_SPARKLE_DURATION_SCALE: f32 = 8.0; // 1.6s
+/// Reduced-motion slowdown multiplier (`--fc-spinner-slow: 3` in `spinner.css`).
+pub(crate) const SPINNER_REDUCED_MOTION_SLOWDOWN: f32 = 3.0;
 
 /// Relative `em` scales for `.fc-kbd` (`badge.css`).
 pub(crate) const KBD_MIN_WIDTH_EM: f32 = 1.5;

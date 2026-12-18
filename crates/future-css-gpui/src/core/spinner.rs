@@ -3,11 +3,11 @@
 use crate::Direction;
 use crate::core::styling::mix;
 use gpui::{
-    AbsoluteLength, Animation, AnimationExt, App, Bounds, ElementId, Hsla, IntoElement, LineCap,
-    LineJoin, Path, PathBuilder, PathStyle, Pixels, Point, RenderOnce, StrokeOptions, Window,
-    canvas, point, prelude::*, px,
+    AbsoluteLength, App, Bounds, ElementId, Hsla, IntoElement, LineCap, LineJoin, Path,
+    PathBuilder, PathStyle, Pixels, Point, RenderOnce, StrokeOptions, Window, canvas, point,
+    prelude::*, px,
 };
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::time::Duration;
 
 /// Drawing style matching upstream's `.fc-spinner--*` variants.
@@ -24,42 +24,50 @@ pub(crate) enum SpinnerDrawing {
 
 #[derive(IntoElement)]
 struct SpinnerCanvas {
+    anim_id: ElementId,
     drawing: SpinnerDrawing,
     width: AbsoluteLength,
     height: AbsoluteLength,
-    min_stroke_px: f32,
+    min_stroke: AbsoluteLength,
     color: Option<Hsla>,
     sparkle_start: Hsla,
     sparkle_end: Hsla,
+    duration: Duration,
     direction: Direction,
-    phase: f32,
-}
-
-impl SpinnerCanvas {
-    fn phase(mut self, phase: f32) -> Self {
-        self.phase = if phase.is_finite() {
-            phase.rem_euclid(1.0)
-        } else {
-            0.0
-        };
-        self
-    }
+    reduced_motion: bool,
 }
 
 impl RenderOnce for SpinnerCanvas {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Per `spinner.css`, a spinner never freezes under reduced motion because it
+        // is the only visual cue that work is in progress: rotating spinners slow to
+        // 3x duration and bouncing/scaling/rippling spinners switch to an opacity
+        // fade. Drive phase from `BackgroundExecutor::now()` rather than
+        // `AnimationExt::with_animation`, which freezes repeating animations at 0.0
+        // when `App::reduce_motion()` is set.
+        let start = window.use_keyed_state(self.anim_id, cx, |_window, cx| {
+            cx.background_executor().now()
+        });
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(*start.read(cx));
+        let phase = phase_for_elapsed(elapsed, self.duration);
+        window.request_animation_frame();
+
         let drawing = self.drawing;
-        let min_stroke_px = self.min_stroke_px;
+        let min_stroke = self.min_stroke;
         let explicit_color = self.color;
         let sparkle_start = self.sparkle_start;
         let sparkle_end = self.sparkle_end;
         let direction = self.direction;
-        let phase = self.phase;
+        let reduced_motion = self.reduced_motion;
 
         canvas(
             |_, _, _| (),
             move |bounds, (), window, _cx| {
                 let color = explicit_color.unwrap_or_else(|| window.text_style().color);
+                let min_stroke_px = stroke_to_pixels(min_stroke, window.rem_size());
                 paint_spinner(
                     window,
                     bounds,
@@ -70,6 +78,7 @@ impl RenderOnce for SpinnerCanvas {
                     sparkle_end,
                     direction,
                     phase,
+                    reduced_motion,
                 );
             },
         )
@@ -96,27 +105,122 @@ pub(crate) fn spinner_canvas(
     sparkle_end: Hsla,
     duration: Duration,
     direction: Direction,
+    reduced_motion: bool,
 ) -> impl IntoElement {
-    let min_stroke_px = match min_stroke {
-        AbsoluteLength::Pixels(value) => value.as_f32(),
-        AbsoluteLength::Rems(value) => value.0 * 16.0,
-    };
     SpinnerCanvas {
+        anim_id,
         drawing,
         width,
         height,
-        min_stroke_px,
+        min_stroke,
         color,
         sparkle_start,
         sparkle_end,
+        duration,
         direction,
-        phase: 0.0,
+        reduced_motion,
     }
-    .with_animation(
-        anim_id,
-        Animation::new(duration).repeat_synced(),
-        SpinnerCanvas::phase,
-    )
+}
+
+fn stroke_to_pixels(length: AbsoluteLength, rem_size: Pixels) -> f32 {
+    length.to_pixels(rem_size).as_f32()
+}
+
+fn phase_for_elapsed(elapsed: Duration, duration: Duration) -> f32 {
+    let cycle_nanos = duration.as_nanos();
+    if cycle_nanos == 0 {
+        return 0.0;
+    }
+    let rem_nanos = elapsed.as_nanos() % cycle_nanos;
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "rem_nanos < cycle_nanos; ratio in 0.0..1.0 needs only f64->f32 precision"
+    )]
+    let ratio = (rem_nanos as f64) / (cycle_nanos as f64);
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "ratio is bounded in [0.0, 1.0)"
+    )]
+    let phase = ratio as f32;
+    if phase.is_finite() {
+        phase.rem_euclid(1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Reduced-motion opacity fade (`@keyframes fc-spinner-fade` in `spinner.css`:
+/// `0.35` at `0%`/`100%`, `1.0` at `50%`).
+fn fade_opacity(local_phase: f32) -> f32 {
+    0.35 + 0.65 * (local_phase * PI).sin().abs()
+}
+
+const DOT_DELAYS: [f32; 3] = [0.0, 0.125, 0.25];
+const BAR_OFFSETS: [f32; 4] = [0.0, 0.2, 0.4, 0.6];
+
+/// Computes `(vertical_lift_fraction, alpha)` for dot `index` at `phase`.
+fn dot_state(phase: f32, index: usize, reduced_motion: bool) -> (f32, f32) {
+    let delay = DOT_DELAYS.get(index).copied().unwrap_or(0.0);
+    let local = (phase - delay).rem_euclid(1.0);
+    if reduced_motion {
+        (0.0, fade_opacity(local))
+    } else {
+        // Peaks at 0.35 like fc-spinner-bounce in spinner.css.
+        let lift = if local < 0.7 {
+            ((local / 0.7) * PI).sin()
+        } else {
+            0.0
+        };
+        (lift, 0.35 + 0.65 * lift)
+    }
+}
+
+/// Computes `(height_fraction, alpha)` for bar `index` at `phase`.
+///
+/// Mirrors `spinner.css:174-184`, where delays `-0.8s, -0.6s, -0.4s` on a `1.0s`
+/// cycle lag each bar behind the previous one (`phase - offset (mod 1.0)`),
+/// moving the wave forward in the active reading direction.
+fn bar_state(phase: f32, index: usize, reduced_motion: bool) -> (f32, f32) {
+    let offset = BAR_OFFSETS.get(index).copied().unwrap_or(0.0);
+    let local = (phase - offset).rem_euclid(1.0);
+    if reduced_motion {
+        // `.fc-spinner--bars > *` sets `scale: none; animation-name: fc-spinner-fade;`.
+        (1.0, fade_opacity(local))
+    } else {
+        let wave = (local * PI).sin().abs();
+        (0.35 + 0.65 * wave, 1.0)
+    }
+}
+
+/// Computes `(core_scale, alpha, ripple: Option<(radius_fraction, alpha)>)` for pulse.
+fn pulse_state(phase: f32, reduced_motion: bool) -> (f32, f32, Option<(f32, f32)>) {
+    if reduced_motion {
+        // `.fc-spinner--pulse` fixes `scale: 0.5` and fades opacity without ripple.
+        (0.5, fade_opacity(phase), None)
+    } else {
+        let core_scale = if phase < 0.6 {
+            0.45 + 0.1 * (phase / 0.6)
+        } else {
+            0.55 - 0.1 * ((phase - 0.6) / 0.4)
+        };
+        let ripple = (phase < 0.6).then(|| {
+            let ripple_t = phase / 0.6;
+            (0.45 * ripple_t, 0.5 * (1.0 - ripple_t))
+        });
+        (core_scale, 1.0, ripple)
+    }
+}
+
+/// Computes `(angle_radians, scale, alpha, color_mix_t)` for sparkle.
+fn sparkle_state(phase: f32, reduced_motion: bool) -> (f32, f32, f32, f32) {
+    if reduced_motion {
+        // `.fc-spinner--sparkle` fixes `scale: 0.85` with no rotation and fades opacity.
+        (0.0, 0.85, fade_opacity(phase), 0.5)
+    } else {
+        let angle = phase * FRAC_PI_2;
+        let breath = (phase * PI).sin();
+        (angle, 0.7 + 0.3 * breath, 1.0, breath)
+    }
 }
 
 fn px_pt(x: f32, y: f32) -> Point<Pixels> {
@@ -257,6 +361,7 @@ struct SpinnerFrame {
     stroke: f32,
     ring_radius: f32,
     phase: f32,
+    reduced_motion: bool,
 }
 
 fn paint_ring(window: &mut Window, frame: &SpinnerFrame, color: Hsla) {
@@ -311,8 +416,7 @@ fn paint_dots(window: &mut Window, frame: &SpinnerFrame, color: Hsla, direction:
     let dot_diameter = frame.height * 0.32;
     let dot_radius = dot_diameter * 0.5;
     let span = (frame.width - dot_diameter).max(0.0);
-    let delays = [0.0_f32, 0.125, 0.25];
-    for (index, &delay) in delays.iter().enumerate() {
+    for index in 0..DOT_DELAYS.len() {
         let visual_idx = if direction == Direction::Rtl {
             2 - index
         } else {
@@ -320,15 +424,8 @@ fn paint_dots(window: &mut Window, frame: &SpinnerFrame, color: Hsla, direction:
         };
         #[allow(clippy::cast_precision_loss, reason = "visual_idx is 0..=2")]
         let x = frame.ox + dot_radius + span * (visual_idx as f32 * 0.5);
-        let local = (frame.phase - delay).rem_euclid(1.0);
-        // Peaks at 0.35 like fc-spinner-bounce in spinner.css.
-        let lift = if local < 0.7 {
-            ((local / 0.7) * std::f32::consts::PI).sin()
-        } else {
-            0.0
-        };
+        let (lift, alpha) = dot_state(frame.phase, index, frame.reduced_motion);
         let y = frame.cy - lift * dot_diameter * 0.45;
-        let alpha = 0.35 + 0.65 * lift;
         if let Some(dot) = build_circle_path(x, y, dot_radius) {
             window.paint_path(dot, with_alpha(color, alpha));
         }
@@ -336,30 +433,23 @@ fn paint_dots(window: &mut Window, frame: &SpinnerFrame, color: Hsla, direction:
 }
 
 fn paint_pulse(window: &mut Window, frame: &SpinnerFrame, color: Hsla) {
-    let core_scale = if frame.phase < 0.6 {
-        0.45 + 0.1 * (frame.phase / 0.6)
-    } else {
-        0.55 - 0.1 * ((frame.phase - 0.6) / 0.4)
-    };
+    let (core_scale, alpha, ripple) = pulse_state(frame.phase, frame.reduced_motion);
     let core_radius = frame.extent * 0.5 * core_scale;
-    if frame.phase < 0.6 {
-        let ripple_t = frame.phase / 0.6;
-        let ripple_radius = core_radius + frame.extent * 0.45 * ripple_t;
-        let ripple_alpha = 0.5 * (1.0 - ripple_t);
-        if let Some(ripple) = build_circle_path(frame.cx, frame.cy, ripple_radius) {
-            window.paint_path(ripple, with_alpha(color, ripple_alpha));
+    if let Some((ripple_frac, ripple_alpha)) = ripple {
+        let ripple_radius = core_radius + frame.extent * ripple_frac;
+        if let Some(ring) = build_circle_path(frame.cx, frame.cy, ripple_radius) {
+            window.paint_path(ring, with_alpha(color, ripple_alpha));
         }
     }
     if let Some(core) = build_circle_path(frame.cx, frame.cy, core_radius) {
-        window.paint_path(core, color);
+        window.paint_path(core, with_alpha(color, alpha));
     }
 }
 
 fn paint_bars(window: &mut Window, frame: &SpinnerFrame, color: Hsla, direction: Direction) {
     let bar_w = frame.width * 0.18;
     let gap = ((frame.width - bar_w * 4.0) / 3.0).max(0.0);
-    let offsets = [0.0_f32, 0.2, 0.4, 0.6];
-    for (index, &offset) in offsets.iter().enumerate() {
+    for index in 0..BAR_OFFSETS.len() {
         let visual_idx = if direction == Direction::Rtl {
             3 - index
         } else {
@@ -367,12 +457,11 @@ fn paint_bars(window: &mut Window, frame: &SpinnerFrame, color: Hsla, direction:
         };
         #[allow(clippy::cast_precision_loss, reason = "visual_idx is 0..=3")]
         let x = frame.ox + visual_idx as f32 * (bar_w + gap);
-        let local = (frame.phase + offset).rem_euclid(1.0);
-        let wave = (local * std::f32::consts::PI).sin().abs();
-        let bar_h = frame.height * (0.35 + 0.65 * wave);
+        let (height_frac, alpha) = bar_state(frame.phase, index, frame.reduced_motion);
+        let bar_h = frame.height * height_frac;
         let y = frame.cy - bar_h * 0.5;
         if let Some(bar) = build_bar_path(x, y, bar_w, bar_h) {
-            window.paint_path(bar, color);
+            window.paint_path(bar, with_alpha(color, alpha));
         }
     }
 }
@@ -404,10 +493,8 @@ fn paint_orbit(window: &mut Window, frame: &SpinnerFrame, color: Hsla) {
 }
 
 fn paint_sparkle(window: &mut Window, frame: &SpinnerFrame, start: Hsla, end: Hsla) {
-    let angle = frame.phase * FRAC_PI_2;
-    let breath = (frame.phase * std::f32::consts::PI).sin();
-    let scale = 0.7 + 0.3 * breath;
-    let fill = mix(start, end, breath);
+    let (angle, scale, alpha, mix_t) = sparkle_state(frame.phase, frame.reduced_motion);
+    let fill = with_alpha(mix(start, end, mix_t), alpha);
     if !fill.is_transparent()
         && let Some(star) = build_sparkle_path(frame.cx, frame.cy, frame.extent * 0.5, angle, scale)
     {
@@ -429,6 +516,7 @@ fn paint_spinner(
     sparkle_end: Hsla,
     direction: Direction,
     phase: f32,
+    reduced_motion: bool,
 ) {
     let width = bounds.size.width.as_f32();
     let height = bounds.size.height.as_f32();
@@ -449,6 +537,7 @@ fn paint_spinner(
         stroke,
         ring_radius: (extent - stroke) * 0.5,
         phase,
+        reduced_motion,
     };
 
     if drawing == SpinnerDrawing::Sparkle {
@@ -472,6 +561,7 @@ fn paint_spinner(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::rems;
 
     #[test]
     fn spinner_geometry_builders_handle_valid_and_degenerate_inputs() {
@@ -487,5 +577,76 @@ mod tests {
 
         assert!(build_sparkle_path(10.0, 10.0, 8.0, 0.4, 0.85).is_some());
         assert!(build_sparkle_path(10.0, 10.0, 0.0, 0.4, 0.85).is_none());
+    }
+
+    #[test]
+    fn bars_wave_propagates_forward_from_bar_zero_to_bar_three() {
+        // Each bar peaks when `(phase - offset) mod 1.0 == 0.5`:
+        // bar 0 at 0.5, bar 1 at 0.7, bar 2 at 0.9, bar 3 at 0.1.
+        let peak_phases = [0.5_f32, 0.7, 0.9, 0.1];
+        for (bar_index, &phase) in peak_phases.iter().enumerate() {
+            let (peak_h, peak_a) = bar_state(phase, bar_index, false);
+            assert!(
+                (peak_h - 1.0).abs() < 1e-5,
+                "bar {bar_index} should reach full height at phase {phase}, got {peak_h}"
+            );
+            assert!((peak_a - 1.0).abs() < f32::EPSILON);
+            for other in 0..4 {
+                if other != bar_index {
+                    let (other_h, _) = bar_state(phase, other, false);
+                    assert!(
+                        other_h < peak_h,
+                        "bar {other} ({other_h}) should not tie peak bar {bar_index} ({peak_h}) at phase {phase}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn reduced_motion_swaps_non_rotating_drawings_to_opacity_fade_without_movement() {
+        for phase in [0.0_f32, 0.25, 0.5, 0.75] {
+            for idx in 0..3 {
+                let (lift, alpha) = dot_state(phase, idx, true);
+                assert!((lift - 0.0).abs() < f32::EPSILON);
+                assert!((0.35..=1.0).contains(&alpha));
+            }
+            for idx in 0..4 {
+                let (height_frac, alpha) = bar_state(phase, idx, true);
+                assert!((height_frac - 1.0).abs() < f32::EPSILON);
+                assert!((0.35..=1.0).contains(&alpha));
+            }
+            let (pulse_scale, pulse_alpha, ripple) = pulse_state(phase, true);
+            assert!((pulse_scale - 0.5).abs() < f32::EPSILON);
+            assert!((0.35..=1.0).contains(&pulse_alpha));
+            assert!(ripple.is_none());
+
+            let (angle, sparkle_scale, sparkle_alpha, _) = sparkle_state(phase, true);
+            assert!((angle - 0.0).abs() < f32::EPSILON);
+            assert!((sparkle_scale - 0.85).abs() < f32::EPSILON);
+            assert!((0.35..=1.0).contains(&sparkle_alpha));
+        }
+
+        // Opacity reaches 0.35 at 0.0 and 1.0 at 0.5 (fc-spinner-fade).
+        assert!((fade_opacity(0.0) - 0.35).abs() < 1e-5);
+        assert!((fade_opacity(0.5) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn min_stroke_scales_with_window_rem_size_and_phase_wraps_cleanly() {
+        let rem_stroke: AbsoluteLength = rems(0.25).into();
+        assert!((stroke_to_pixels(rem_stroke, px(16.0)) - 4.0).abs() < f32::EPSILON);
+        assert!((stroke_to_pixels(rem_stroke, px(24.0)) - 6.0).abs() < f32::EPSILON);
+        let px_stroke: AbsoluteLength = px(2.0).into();
+        assert!((stroke_to_pixels(px_stroke, px(24.0)) - 2.0).abs() < f32::EPSILON);
+
+        let normal = phase_for_elapsed(Duration::from_millis(350), Duration::from_millis(700));
+        let slowed = phase_for_elapsed(Duration::from_millis(350), Duration::from_millis(2100));
+        assert!((normal - 0.5).abs() < 1e-5);
+        assert!((slowed - (1.0 / 6.0)).abs() < 1e-5);
+        assert!(
+            (phase_for_elapsed(Duration::from_millis(100), Duration::ZERO) - 0.0).abs()
+                < f32::EPSILON
+        );
     }
 }

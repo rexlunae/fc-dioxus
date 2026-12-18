@@ -170,18 +170,12 @@ impl Badge {
         self
     }
 
-    /// Uses the checked solid accent surface (`.fc-badge--solid`).
+    /// Toggles solid semantic fill (`true`, equivalent to `.subtle(false)`) vs
+    /// subtle tinted fill (`false`, equivalent to `.subtle(true)`), without
+    /// altering the selected [`BadgeTone`].
     #[must_use]
     pub fn solid(mut self, solid: bool) -> Self {
-        if solid {
-            self.tone = BadgeTone::Solid;
-            self.subtle = false;
-        } else {
-            if self.tone == BadgeTone::Solid {
-                self.tone = BadgeTone::Neutral;
-            }
-            self.subtle = true;
-        }
+        self.subtle = !solid;
         self
     }
 
@@ -226,6 +220,19 @@ impl Badge {
         };
         self
     }
+
+    /// Resolves `(background, foreground, border)` colours for this badge in `theme`.
+    #[must_use]
+    pub fn resolved_colors(&self, theme: Theme) -> (Hsla, Hsla, Hsla) {
+        if self.outline {
+            // Outline badges always draw with a readable foreground token against transparent.
+            let outline_ink = self.tone.outline_color(theme);
+            (transparent_color(), outline_ink, outline_ink)
+        } else {
+            let (fill_surface, fill_ink) = self.tone.colors(theme, self.subtle);
+            (fill_surface, fill_ink, transparent_color())
+        }
+    }
 }
 
 impl Styled for Badge {
@@ -238,14 +245,7 @@ impl RenderOnce for Badge {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
-        let (fill_surface, fill_ink) = self.tone.colors(theme, self.subtle);
-        let (bg, ink, border_color) = if self.outline {
-            // Outline badges always draw with a readable foreground token against transparent.
-            let outline_ink = self.tone.outline_color(theme);
-            (transparent_color(), outline_ink, outline_ink)
-        } else {
-            (fill_surface, fill_ink, transparent_color())
-        };
+        let (bg, ink, border_color) = self.resolved_colors(theme);
 
         let is_count = self.format == BadgeFormat::Count;
         let mut el = row_direction(div().flex().items_center().max_w_full(), direction)

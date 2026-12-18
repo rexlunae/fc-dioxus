@@ -373,6 +373,117 @@ fn badge_solid_outline_uses_readable_accent_text_token() {
     );
 }
 
+#[test]
+fn badge_tone_subtle_solid_and_outline_are_order_independent() {
+    let theme = Theme::new(Scheme::Light);
+
+    // `.tone(Danger).solid(true)` and `.solid(true).tone(Danger)` both yield solid Danger.
+    let tone_then_solid = Badge::new("b1", "Err")
+        .tone(BadgeTone::Danger)
+        .solid(true)
+        .resolved_colors(theme);
+    let solid_then_tone = Badge::new("b2", "Err")
+        .solid(true)
+        .tone(BadgeTone::Danger)
+        .resolved_colors(theme);
+    let subtle_false = Badge::new("b3", "Err")
+        .tone(BadgeTone::Danger)
+        .subtle(false)
+        .resolved_colors(theme);
+    assert_eq!(tone_then_solid, solid_then_tone);
+    assert_eq!(tone_then_solid, subtle_false);
+    assert_eq!(
+        tone_then_solid.0,
+        theme.color(future_css_gpui::Token::ColorDangerBg)
+    );
+    assert_eq!(
+        tone_then_solid.1,
+        theme.color(future_css_gpui::Token::ColorTextOnDanger)
+    );
+
+    // `.solid(false)` restores subtle tint without clobbering `tone`.
+    let subtle_danger = Badge::new("b4", "Err")
+        .tone(BadgeTone::Danger)
+        .subtle(false)
+        .solid(false)
+        .resolved_colors(theme);
+    assert_eq!(
+        subtle_danger.0,
+        theme.color(future_css_gpui::Token::ColorDangerBgSubtle)
+    );
+    assert_eq!(
+        subtle_danger.1,
+        theme.color(future_css_gpui::Token::ColorDangerText)
+    );
+
+    // `.tone(Solid)` uses the checked solid accent pair regardless of `.subtle(...)`,
+    // and `.outline(true)` stays order-independent with `.tone(Solid)`.
+    let tone_solid = Badge::new("b5", "New")
+        .tone(BadgeTone::Solid)
+        .resolved_colors(theme);
+    assert_eq!(
+        tone_solid.0,
+        theme.color(future_css_gpui::Token::ColorAccentBg)
+    );
+    assert_eq!(
+        tone_solid.1,
+        theme.color(future_css_gpui::Token::ColorTextOnAccent)
+    );
+    assert_eq!(
+        Badge::new("b6", "New")
+            .tone(BadgeTone::Solid)
+            .outline(true)
+            .resolved_colors(theme),
+        Badge::new("b7", "New")
+            .outline(true)
+            .tone(BadgeTone::Solid)
+            .resolved_colors(theme),
+    );
+}
+
+#[gpui::test]
+fn spinner_slows_to_triple_duration_and_continues_animating_under_reduced_motion(
+    cx: &mut TestAppContext,
+) {
+    let theme = Theme::new(Scheme::Light);
+    for &kind in SpinnerKind::ALL {
+        let normal = kind.cycle_duration(theme, false);
+        let reduced = kind.cycle_duration(theme, true);
+        assert_eq!(
+            reduced,
+            normal * 3,
+            "reduced-motion duration for {kind:?} must be 3x normal ({normal:?})"
+        );
+    }
+
+    cx.update(|cx| {
+        Theme::install(cx, Scheme::Light);
+        cx.set_reduce_motion(true);
+    });
+    let (_view, cx) = cx.add_window_view(|_, _| SpinnerFixture);
+    let tree = a11y_snapshot(cx).unwrap_or_default();
+    let flat = flatten_nodes(&tree);
+    let indicators: Vec<_> = flat
+        .iter()
+        .filter(|node| node.role == "ProgressIndicator")
+        .map(|node| node.name.as_deref())
+        .collect();
+    assert_eq!(
+        indicators,
+        vec![Some("Loading workspace"), Some("Syncing index")]
+    );
+
+    // Spinner stays alive (schedules animation frames) under reduced motion rather than freezing.
+    cx.background_executor
+        .advance_clock(std::time::Duration::from_millis(500));
+    let scheduled = cx.update(Window::simulate_next_frame);
+    assert!(
+        scheduled > 0,
+        "spinner must keep requesting frames under reduced motion instead of freezing"
+    );
+    cx.run_until_parked();
+}
+
 struct AvatarStatusRtlFixture;
 
 impl Render for AvatarStatusRtlFixture {

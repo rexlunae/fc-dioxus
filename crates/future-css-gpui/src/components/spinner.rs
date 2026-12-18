@@ -8,8 +8,8 @@ use crate::{
         styling::{
             SPINNER_ARC_DURATION_SCALE, SPINNER_BARS_DURATION_SCALE, SPINNER_DOTS_DURATION_SCALE,
             SPINNER_DOTS_WIDTH_SCALE, SPINNER_ORBIT_DURATION_SCALE, SPINNER_PULSE_DURATION_SCALE,
-            SPINNER_RING_DURATION_SCALE, SPINNER_SPARKLE_DURATION_SCALE, scaled_duration,
-            scaled_length, zero_length,
+            SPINNER_REDUCED_MOTION_SLOWDOWN, SPINNER_RING_DURATION_SCALE,
+            SPINNER_SPARKLE_DURATION_SCALE, scaled_duration, scaled_length, zero_length,
         },
     },
 };
@@ -64,8 +64,11 @@ impl SpinnerKind {
         }
     }
 
-    fn duration(self, theme: Theme) -> Duration {
-        let scale = match self {
+    /// Resolves the cycle duration in `theme`, slowing to 3× when
+    /// `reduced_motion` is `true` (`--fc-spinner-slow: 3` in `spinner.css`).
+    #[must_use]
+    pub fn cycle_duration(self, theme: Theme, reduced_motion: bool) -> Duration {
+        let base_scale = match self {
             Self::Ring => SPINNER_RING_DURATION_SCALE,
             Self::Arc => SPINNER_ARC_DURATION_SCALE,
             Self::Dots => SPINNER_DOTS_DURATION_SCALE,
@@ -73,6 +76,11 @@ impl SpinnerKind {
             Self::Bars => SPINNER_BARS_DURATION_SCALE,
             Self::Orbit => SPINNER_ORBIT_DURATION_SCALE,
             Self::Sparkle => SPINNER_SPARKLE_DURATION_SCALE,
+        };
+        let scale = if reduced_motion {
+            base_scale * SPINNER_REDUCED_MOTION_SLOWDOWN
+        } else {
+            base_scale
         };
         scaled_duration(theme, Token::DurationNormal, scale)
     }
@@ -238,7 +246,8 @@ impl RenderOnce for Spinner {
         let color = self.tone.color(theme);
         let sparkle_start = theme.color(Token::ColorAccentBg);
         let sparkle_end = theme.color(Token::ColorInfoBg);
-        let duration = self.kind.duration(theme);
+        let reduced_motion = cx.reduce_motion();
+        let duration = self.kind.cycle_duration(theme, reduced_motion);
         let anim_id: ElementId = (self.id.clone(), "drawing").into();
 
         let mut el = div()
@@ -259,6 +268,7 @@ impl RenderOnce for Spinner {
                 sparkle_end,
                 duration,
                 direction,
+                reduced_motion,
             ));
         el.style().refine(&self.refinement);
 
