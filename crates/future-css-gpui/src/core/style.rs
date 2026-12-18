@@ -5,10 +5,10 @@
 use crate::{Direction, Theme, Token};
 use fc_tokens::{Length as TokenLength, Value};
 use gpui::{
-    AbsoluteLength, BoxShadow, DefiniteLength, FontWeight, Hsla, Length, Pixels, SharedString,
-    Styled,
+    AbsoluteLength, BoxShadow, DefiniteLength, FontFeatures, FontWeight, Hsla, Length, Pixels,
+    SharedString, Styled, UnderlineStyle,
 };
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 /// Estimated ratio of `1ch` (width of `0`) to `1em` for font-relative measures
 /// (`--fc-size-measure`, `--fc-size-content-max`) in gpui layout.
@@ -96,6 +96,25 @@ pub(crate) const PROGRESS_RING_MD_STROKE_REMS: f32 = 0.25;
 pub(crate) const PROGRESS_RING_LG_SIZE_REMS: f32 = 4.0;
 pub(crate) const PROGRESS_RING_LG_STROKE_REMS: f32 = 0.375;
 
+/// Column/value width baselines in `rem` from `description-list.css`.
+pub(crate) const DL_TERM_SIZE_REMS: f32 = 10.0;
+pub(crate) const DL_VALUE_MIN_REMS: f32 = 12.0;
+pub(crate) const DL_COMPACT_VALUE_MIN_REMS: f32 = 5.0;
+
+/// Relative scales and `rem` baselines from `citation.css`.
+pub(crate) const CITE_FONT_SIZE_EM: f32 = 0.7;
+pub(crate) const CITE_BOX_EM: f32 = CITE_FONT_SIZE_EM * 1.25;
+pub(crate) const CITE_MARGIN_INLINE_EM: f32 = CITE_FONT_SIZE_EM * 0.15;
+pub(crate) const CITE_PAD_INLINE_EM: f32 = CITE_FONT_SIZE_EM * 0.3;
+pub(crate) const CITE_LINE_HEIGHT: f32 = 1.0;
+pub(crate) const CITATION_SOURCE_MIN_WIDTH_REMS: f32 = 12.0;
+pub(crate) const CITATION_SOURCE_INDEX_SIZE_REMS: f32 = 1.5;
+
+/// Inline code optical scale/padding (`base.css`) and copy-button hover tint (`code.css`).
+pub(crate) const INLINE_CODE_FONT_SIZE_EM: f32 = 0.9375;
+pub(crate) const INLINE_CODE_PAD_INLINE_EM: f32 = 0.25;
+pub(crate) const CODE_COPY_HOVER_MIX: f32 = 0.10;
+
 /// Background surface tokens from `utilities.css` and `tokens.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum SurfaceKind {
@@ -152,6 +171,40 @@ pub(crate) fn pad_inline<E: Styled>(el: E, length: impl Into<DefiniteLength> + C
 /// Applies symmetric block (vertical) padding (`padding-block`).
 pub(crate) fn pad_block<E: Styled>(el: E, length: impl Into<DefiniteLength> + Clone) -> E {
     el.py(length)
+}
+
+/// Applies symmetric inline (horizontal) margin (`margin-inline`).
+pub(crate) fn margin_inline<E: Styled>(el: E, length: impl Into<Length> + Clone) -> E {
+    el.mx(length)
+}
+
+/// Applies separate horizontal (column) and vertical (row) flex gaps.
+pub(crate) fn gap_axes<E: Styled>(
+    mut el: E,
+    column_gap: impl Into<DefiniteLength>,
+    row_gap: impl Into<DefiniteLength>,
+) -> E {
+    el.style().gap.width = Some(column_gap.into());
+    el.style().gap.height = Some(row_gap.into());
+    el
+}
+
+/// Enables OpenType `tnum` (tabular lining figures) for numeric alignment.
+pub(crate) fn tabular_nums<E: Styled>(el: E) -> E {
+    el.font_features(FontFeatures(Arc::new(vec![("tnum".to_owned(), 1)])))
+}
+
+/// Token-backed underline style using `--fc-border-width-thin` thickness.
+#[must_use]
+pub(crate) fn underline_style(theme: Theme, color: Hsla) -> UnderlineStyle {
+    let thickness = theme
+        .length(Token::BorderWidthThin)
+        .map_or_else(|| gpui::px(1.0), absolute_length_to_pixels);
+    UnderlineStyle {
+        thickness,
+        color: Some(color),
+        wavy: false,
+    }
 }
 
 /// Applies inline-start margin, mirroring left/right when `direction` is RTL.

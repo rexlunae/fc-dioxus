@@ -83,3 +83,7 @@ required-features = ["testing"]
 [[test]]
 name = "feedback_and_metrics"
 required-features = ["testing"]
+
+[[test]]
+name = "content_and_code"
+required-features = ["testing"]
