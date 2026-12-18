@@ -586,3 +586,242 @@ fn card_renders_all_surfaces_slots_a11y_and_interactive_behavior(cx: &mut TestAp
     press_and_release_key(cx, "space");
     assert_eq!(disabled_card_clicks.get(), 0);
 }
+
+struct BlockedNestedButtonsInCardFixture {
+    card_clicks: Rc<Cell<usize>>,
+    blocked_clicks: Rc<Cell<usize>>,
+    busy_btn_focus: FocusHandle,
+    disabled_btn_focus: FocusHandle,
+    busy_icon_focus: FocusHandle,
+    noop_btn_focus: FocusHandle,
+}
+
+impl Render for BlockedNestedButtonsInCardFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(card_label) = AccessibleName::try_from("Deployment card").ok() else {
+            return div().into_any_element();
+        };
+        let Some(disabled_icon_label) = AccessibleName::try_from("Disabled icon").ok() else {
+            return div().into_any_element();
+        };
+        let Some(busy_icon_label) = AccessibleName::try_from("Busy icon").ok() else {
+            return div().into_any_element();
+        };
+
+        let card_clicks = Rc::clone(&self.card_clicks);
+        let b1 = Rc::clone(&self.blocked_clicks);
+        let b2 = Rc::clone(&self.blocked_clicks);
+        let b3 = Rc::clone(&self.blocked_clicks);
+        let b4 = Rc::clone(&self.blocked_clicks);
+
+        Card::new("nested-guard-card")
+            .surface(CardSurface::Interactive)
+            .label(card_label)
+            .header("Deployment")
+            .body("Card with disabled, busy, and handler-less footer buttons")
+            .footer(
+                div()
+                    .flex()
+                    .flex_row()
+                    .child(
+                        Button::new("nested-disabled-btn", "Disabled")
+                            .disabled(true)
+                            .focus_handle(self.disabled_btn_focus.clone())
+                            .on_click(move |_, _, _| b1.set(b1.get() + 1)),
+                    )
+                    .child(
+                        Button::new("nested-busy-btn", "Deploying")
+                            .busy(true)
+                            .focus_handle(self.busy_btn_focus.clone())
+                            .on_click(move |_, _, _| b2.set(b2.get() + 1)),
+                    )
+                    .child(
+                        IconButton::new(
+                            "nested-disabled-icon",
+                            IconName::Close,
+                            disabled_icon_label,
+                        )
+                        .disabled(true)
+                        .on_click(move |_, _, _| b3.set(b3.get() + 1)),
+                    )
+                    .child(
+                        IconButton::new("nested-busy-icon", IconName::Refresh, busy_icon_label)
+                            .busy(true)
+                            .focus_handle(self.busy_icon_focus.clone())
+                            .on_click(move |_, _, _| b4.set(b4.get() + 1)),
+                    )
+                    .child(
+                        Button::new("nested-noop-btn", "No handler")
+                            .focus_handle(self.noop_btn_focus.clone()),
+                    ),
+            )
+            .on_click(move |_, _, _| card_clicks.set(card_clicks.get() + 1))
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn disabled_busy_and_noop_buttons_do_not_leak_pointer_or_key_activation_to_parent_card(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let card_clicks = Rc::new(Cell::new(0_usize));
+    let blocked_clicks = Rc::new(Cell::new(0_usize));
+    let (busy_btn_focus, disabled_btn_focus, busy_icon_focus, noop_btn_focus) = cx.update(|cx| {
+        (
+            cx.focus_handle(),
+            cx.focus_handle(),
+            cx.focus_handle(),
+            cx.focus_handle(),
+        )
+    });
+
+    let (_view, cx) = cx.add_window_view(|_, _| BlockedNestedButtonsInCardFixture {
+        card_clicks: Rc::clone(&card_clicks),
+        blocked_clicks: Rc::clone(&blocked_clicks),
+        busy_btn_focus: busy_btn_focus.clone(),
+        disabled_btn_focus: disabled_btn_focus.clone(),
+        busy_icon_focus: busy_icon_focus.clone(),
+        noop_btn_focus: noop_btn_focus.clone(),
+    });
+    cx.run_until_parked();
+
+    for selector in [
+        "nested-disabled-btn",
+        "nested-busy-btn",
+        "nested-disabled-icon",
+        "nested-busy-icon",
+        "nested-noop-btn",
+    ] {
+        let bounds = cx.debug_bounds(selector);
+        assert!(bounds.is_some(), "missing bounds for {selector}");
+        if let Some(bounds) = bounds {
+            cx.simulate_click(bounds.center(), Modifiers::none());
+        }
+        cx.run_until_parked();
+        assert_eq!(
+            card_clicks.get(),
+            0,
+            "clicking {selector} must not bubble to enclosing interactive Card"
+        );
+        assert_eq!(
+            blocked_clicks.get(),
+            0,
+            "clicking blocked {selector} must not invoke its own handler"
+        );
+    }
+
+    for (name, handle) in [
+        ("nested-busy-btn", &busy_btn_focus),
+        ("nested-disabled-btn", &disabled_btn_focus),
+        ("nested-busy-icon", &busy_icon_focus),
+        ("nested-noop-btn", &noop_btn_focus),
+    ] {
+        cx.update(|window, cx| window.focus(handle, cx));
+        cx.run_until_parked();
+        press_and_release_key(cx, "enter");
+        press_and_release_key(cx, "space");
+        assert_eq!(
+            card_clicks.get(),
+            0,
+            "Enter/Space on focused {name} must not bubble to enclosing interactive Card"
+        );
+        assert_eq!(
+            blocked_clicks.get(),
+            0,
+            "Enter/Space on focused {name} must not invoke its own handler"
+        );
+    }
+
+    // Sanity check: clicking the card's own header still activates the card.
+    let header_bounds = cx.debug_bounds("nested-guard-card-header");
+    assert!(header_bounds.is_some());
+    if let Some(bounds) = header_bounds {
+        cx.simulate_click(bounds.center(), Modifiers::none());
+    }
+    cx.run_until_parked();
+    assert_eq!(card_clicks.get(), 1);
+}
+
+struct BusyTabOrderFixture {
+    clicks: Rc<Cell<usize>>,
+}
+
+impl Render for BusyTabOrderFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(icon_label) = AccessibleName::try_from("Syncing status").ok() else {
+            return div().into_any_element();
+        };
+        let c1 = Rc::clone(&self.clicks);
+        let c2 = Rc::clone(&self.clicks);
+        let c3 = Rc::clone(&self.clicks);
+
+        div()
+            .flex()
+            .flex_row()
+            .child(
+                Button::new("tab-busy-btn", "Saving")
+                    .busy(true)
+                    .on_click(move |_, _, _| c1.set(c1.get() + 1)),
+            )
+            .child(
+                Button::new("tab-disabled-btn", "Unavailable")
+                    .disabled(true)
+                    .on_click(move |_, _, _| c2.set(c2.get() + 1)),
+            )
+            .child(
+                IconButton::new("tab-busy-icon", IconName::Refresh, icon_label)
+                    .busy(true)
+                    .on_click(move |_, _, _| c3.set(c3.get() + 1)),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn busy_button_and_icon_button_remain_keyboard_focusable_while_blocking_activation(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let clicks = Rc::new(Cell::new(0_usize));
+    let (_view, cx) = cx.add_window_view(|_, _| BusyTabOrderFixture {
+        clicks: Rc::clone(&clicks),
+    });
+    cx.run_until_parked();
+
+    let first_focus = cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    cx.run_until_parked();
+    assert!(
+        first_focus.is_some(),
+        "busy Button without an explicit focus_handle must remain in keyboard tab order"
+    );
+    press_and_release_key(cx, "enter");
+    press_and_release_key(cx, "space");
+    assert_eq!(clicks.get(), 0);
+
+    let second_focus = cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    cx.run_until_parked();
+    assert!(
+        second_focus.is_some() && second_focus != first_focus,
+        "busy IconButton without an explicit focus_handle must be a distinct tab stop"
+    );
+    press_and_release_key(cx, "enter");
+    press_and_release_key(cx, "space");
+    assert_eq!(clicks.get(), 0);
+
+    // Next tab wraps back to the first busy button because the disabled button is skipped.
+    let wrapped_focus = cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    assert_eq!(
+        wrapped_focus, first_focus,
+        "disabled Button should remain out of tab order while busy controls cycle"
+    );
+}

@@ -16,8 +16,8 @@ use crate::{
 };
 use gpui::{
     AbsoluteLength, AnyElement, App, Bounds, BoxShadow, ClickEvent, Div, ElementId, FocusHandle,
-    Hsla, IntoElement, KeyboardClickEvent, Refineable, RenderOnce, Role, SharedString, Stateful,
-    StyleRefinement, Styled, Window, div, prelude::*,
+    Hsla, IntoElement, KeyboardClickEvent, MouseButton, Refineable, RenderOnce, Role, SharedString,
+    Stateful, StyleRefinement, Styled, Window, div, prelude::*,
 };
 use std::rc::Rc;
 
@@ -449,11 +449,8 @@ impl ButtonRenderSpec {
     fn attach_interactions(
         mut interactive_el: Stateful<Div>,
         palette: ButtonPalette,
-        theme: Theme,
         on_click: Option<ClickHandler>,
     ) -> Stateful<Div> {
-        let focus_ring = focus_ring_shadows(theme);
-        let focus_border = theme.color(Token::ColorFocusRing);
         let hover_surface = palette.hover_bg;
         let hover_ink = palette.hover_fg;
         let hover_border = palette.hover_border;
@@ -478,13 +475,12 @@ impl ButtonRenderSpec {
                 } else {
                     s.shadow(active_shadows)
                 }
-            })
-            .focus_visible(move |s| s.border_color(focus_border).shadow(focus_ring));
+            });
 
         if let Some(handler) = on_click {
             let click_handler = Rc::clone(&handler);
             let key_handler = handler;
-            interactive_el = interactive_el
+            interactive_el
                 .on_click(move |event, window, cx| {
                     // Keyboard activation is handled via `on_key_down` + `core::keys`
                     // so key-down + key-up never double-fires.
@@ -504,13 +500,48 @@ impl ButtonRenderSpec {
                         });
                         key_handler(&click, window, cx);
                     }
-                });
+                })
+        } else {
+            interactive_el
+                .on_click(|event, _, cx| {
+                    if !matches!(event, ClickEvent::Keyboard(_)) {
+                        cx.stop_propagation();
+                    }
+                })
+                .on_key_down(|event, window, cx| {
+                    if activation_button(event).is_some() {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                })
+        }
+    }
+
+    fn attach_blocked_guards(mut interactive_el: Stateful<Div>, disabled: bool) -> Stateful<Div> {
+        if disabled {
+            // Disabled controls are not focusable; swallow mouse-down too so clicking
+            // one inside an interactive Card neither focuses nor presses the card.
+            interactive_el = interactive_el.on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            });
         }
         interactive_el
+            .on_mouse_up(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
+            .on_key_down(|event, window, cx| {
+                if activation_button(event).is_some() {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
     }
 
     fn render_element(self, cx: &mut App) -> AnyElement {
         let theme = cx.fc_theme();
+        let focusable = !self.extras.disabled;
         let interactive = !self.extras.disabled && !self.extras.busy;
         let palette = self.variant.palette(theme);
         let extras = self.extras;
@@ -543,13 +574,20 @@ impl ButtonRenderSpec {
         }
         if let Some(handle) = self.focus_handle.as_ref() {
             interactive_el = interactive_el.track_focus(handle);
-        } else if interactive {
+        } else if focusable {
             interactive_el = interactive_el.focusable().tab_stop(true);
         }
-        if interactive {
-            interactive_el =
-                Self::attach_interactions(interactive_el, palette, theme, self.on_click);
+        if focusable {
+            let focus_ring = focus_ring_shadows(theme);
+            let focus_border = theme.color(Token::ColorFocusRing);
+            interactive_el = interactive_el
+                .focus_visible(move |s| s.border_color(focus_border).shadow(focus_ring));
         }
+        interactive_el = if interactive {
+            Self::attach_interactions(interactive_el, palette, self.on_click)
+        } else {
+            Self::attach_blocked_guards(interactive_el, extras.disabled)
+        };
 
         with_node_extras(interactive_el, extras).into_any_element()
     }
