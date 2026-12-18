@@ -1355,21 +1355,26 @@ impl RenderOnce for ScrollX {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
-        let mut el = row_direction(
-            div()
-                .id(self.id)
-                .role(Role::Region)
-                .aria_label(self.label.to_string())
-                .focusable()
-                .overflow_x_scroll()
-                .overflow_y_hidden(),
+        let inner = justify_start(
+            row_direction(div().flex().flex_shrink_0().min_w_full(), direction),
             direction,
-        );
+        )
+        .children(self.children);
+        let mut el = div()
+            .id(self.id)
+            .role(Role::Region)
+            .aria_label(self.label.to_string())
+            .focusable()
+            .flex()
+            .flex_row()
+            .min_w(zero_length(theme))
+            .overflow_x_scroll()
+            .overflow_y_hidden();
         if self.hide_scrollbar {
             el = el.scrollbar_width(zero_length(theme));
         }
         el.style().refine(&self.refinement);
-        el.children(self.children)
+        el.child(inner)
     }
 }
 

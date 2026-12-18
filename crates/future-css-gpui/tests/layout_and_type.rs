@@ -177,8 +177,20 @@ impl Render for FullSurfaceFixture {
             root = root.child(
                 ScrollX::new("filter-strip", label)
                     .hide_scrollbar(true)
-                    .child(Text::new("Chip 1"))
-                    .child(Text::new("Chip 2")),
+                    .child(
+                        div()
+                            .debug_selector(|| "scroll-chip-1".to_owned())
+                            .w(px(60.0))
+                            .h(px(24.0))
+                            .child(Text::new("Chip 1")),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "scroll-chip-2".to_owned())
+                            .w(px(60.0))
+                            .h(px(24.0))
+                            .child(Text::new("Chip 2")),
+                    ),
             );
         }
 
@@ -224,12 +236,31 @@ fn layout_typography_and_utilities_render_in_ltr_and_rtl(cx: &mut TestAppContext
         let second_x = cx.debug_bounds("cluster-second").map(|b| b.origin.x);
         let side_x = cx.debug_bounds("sidebar-col").map(|b| b.origin.x);
         let main_x = cx.debug_bounds("main-col").map(|b| b.origin.x);
+        let chip_1 = cx.debug_bounds("scroll-chip-1");
+        let chip_2 = cx.debug_bounds("scroll-chip-2");
+        assert_eq!(
+            chip_1.map(|b| b.origin.y),
+            chip_2.map(|b| b.origin.y),
+            "ScrollX children must sit on the same row in {direction:?}"
+        );
         if direction == Direction::Ltr {
             assert!(first_x < second_x, "LTR cluster puts first left of second");
             assert!(side_x < main_x, "LTR sidebar sits left of main");
+            assert!(
+                chip_1.map(|b| b.origin.x) < chip_2.map(|b| b.origin.x),
+                "LTR ScrollX places first chip left of second"
+            );
         } else {
             assert!(first_x > second_x, "RTL cluster puts first right of second");
             assert!(side_x > main_x, "RTL sidebar sits right of main");
+            assert!(
+                chip_1.map(|b| b.origin.x) > chip_2.map(|b| b.origin.x),
+                "RTL ScrollX places first chip right of second"
+            );
+            assert!(
+                chip_2.is_some_and(|b| b.origin.x > px(300.0)),
+                "RTL ScrollX packs non-overflowing chips toward the right edge: {chip_2:?}"
+            );
         }
     }
 }
@@ -325,4 +356,164 @@ fn grid_auto_columns_mirrors_rows_right_to_left_without_swapping_rows(cx: &mut T
     assert!(rtl_0.map(|b| b.origin.x) > rtl_2.map(|b| b.origin.x));
     assert!(rtl_0.map(|b| b.origin.y) < rtl_3.map(|b| b.origin.y));
     assert_eq!(rtl_0.map(|b| b.origin.x), rtl_3.map(|b| b.origin.x));
+}
+
+struct ScrollXOverflowFixture;
+
+impl Render for ScrollXOverflowFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(label) = AccessibleName::try_from("Overflow strip").ok() else {
+            return div().into_any_element();
+        };
+        ScrollX::new("overflow-strip", label)
+            .w(px(200.0))
+            .child(
+                div()
+                    .debug_selector(|| "ox-1".to_owned())
+                    .w(px(100.0))
+                    .h(px(24.0))
+                    .child("One"),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "ox-2".to_owned())
+                    .w(px(100.0))
+                    .h(px(24.0))
+                    .child("Two"),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "ox-3".to_owned())
+                    .w(px(100.0))
+                    .h(px(24.0))
+                    .child("Three"),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn scroll_x_overflow_stays_on_single_row_and_keeps_rtl_bounds_non_negative(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let (_view, ltr_cx) = cx.add_window_view(|_, _| ScrollXOverflowFixture);
+    ltr_cx.run_until_parked();
+    let ltr_1 = ltr_cx.debug_bounds("ox-1");
+    let ltr_2 = ltr_cx.debug_bounds("ox-2");
+    let ltr_3 = ltr_cx.debug_bounds("ox-3");
+    assert_eq!(ltr_1.map(|b| b.origin.y), ltr_2.map(|b| b.origin.y));
+    assert_eq!(ltr_2.map(|b| b.origin.y), ltr_3.map(|b| b.origin.y));
+    assert_eq!(ltr_1.map(|b| b.origin.x), Some(px(0.0)));
+    assert_eq!(ltr_2.map(|b| b.origin.x), Some(px(100.0)));
+    assert_eq!(ltr_3.map(|b| b.origin.x), Some(px(200.0)));
+
+    cx.update(|cx| Theme::set_direction(cx, Direction::Rtl));
+    let (_view, rtl_cx) = cx.add_window_view(|_, _| ScrollXOverflowFixture);
+    rtl_cx.run_until_parked();
+    let rtl_1 = rtl_cx.debug_bounds("ox-1");
+    let rtl_2 = rtl_cx.debug_bounds("ox-2");
+    let rtl_3 = rtl_cx.debug_bounds("ox-3");
+    assert_eq!(rtl_1.map(|b| b.origin.y), rtl_2.map(|b| b.origin.y));
+    assert_eq!(rtl_2.map(|b| b.origin.y), rtl_3.map(|b| b.origin.y));
+    assert_eq!(rtl_3.map(|b| b.origin.x), Some(px(0.0)));
+    assert_eq!(rtl_2.map(|b| b.origin.x), Some(px(100.0)));
+    assert_eq!(rtl_1.map(|b| b.origin.x), Some(px(200.0)));
+}
+
+struct TruncatedFlexRowFixture;
+
+impl Render for TruncatedFlexRowFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .w(px(120.0))
+                    .flex()
+                    .flex_row()
+                    .child(
+                        Text::new("VeryLongUnbreakableTextLabelThatMustShrinkInsideAFlexRow")
+                            .id("trunc-text")
+                            .truncate(true),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "trunc-text-sibling".to_owned())
+                            .w(px(40.0))
+                            .h(px(16.0))
+                            .flex_shrink_0(),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(120.0))
+                    .flex()
+                    .flex_row()
+                    .child(
+                        Text::new("VeryLongUnbreakableClampedTextThatMustShrinkInsideAFlexRow")
+                            .id("clamp-text")
+                            .line_clamp(2),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "clamp-text-sibling".to_owned())
+                            .w(px(40.0))
+                            .h(px(16.0))
+                            .flex_shrink_0(),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(120.0))
+                    .flex()
+                    .flex_row()
+                    .child(
+                        Heading::new(
+                            "trunc-heading",
+                            HeadingLevel::H3,
+                            "VeryLongUnbreakableHeadingTitleThatMustShrinkInsideAFlexRow",
+                        )
+                        .truncate(true),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "trunc-heading-sibling".to_owned())
+                            .w(px(40.0))
+                            .h(px(16.0))
+                            .flex_shrink_0(),
+                    ),
+            )
+    }
+}
+
+#[gpui::test]
+fn truncated_text_and_heading_shrink_inside_constrained_flex_row(cx: &mut TestAppContext) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let (_view, cx) = cx.add_window_view(|_, _| TruncatedFlexRowFixture);
+    cx.run_until_parked();
+
+    let trunc_text_w = cx.debug_bounds("trunc-text").map(|b| b.size.width);
+    let clamp_text_w = cx.debug_bounds("clamp-text").map(|b| b.size.width);
+    let trunc_heading_w = cx.debug_bounds("trunc-heading").map(|b| b.size.width);
+    let trunc_text_sib_x = cx.debug_bounds("trunc-text-sibling").map(|b| b.origin.x);
+    let clamp_text_sib_x = cx.debug_bounds("clamp-text-sibling").map(|b| b.origin.x);
+    let trunc_heading_sib_x = cx.debug_bounds("trunc-heading-sibling").map(|b| b.origin.x);
+
+    assert!(
+        trunc_text_w.is_some_and(|w| w <= px(80.0)),
+        "truncated Text width {trunc_text_w:?} exceeded 80px remaining in 120px flex row"
+    );
+    assert!(
+        clamp_text_w.is_some_and(|w| w <= px(80.0)),
+        "clamped Text width {clamp_text_w:?} exceeded 80px remaining in 120px flex row"
+    );
+    assert!(
+        trunc_heading_w.is_some_and(|w| w <= px(80.0)),
+        "truncated Heading width {trunc_heading_w:?} exceeded 80px remaining in 120px flex row"
+    );
+    assert_eq!(trunc_text_sib_x, Some(px(80.0)));
+    assert_eq!(clamp_text_sib_x, Some(px(80.0)));
+    assert_eq!(trunc_heading_sib_x, Some(px(80.0)));
 }

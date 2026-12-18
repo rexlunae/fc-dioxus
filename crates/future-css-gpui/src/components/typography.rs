@@ -317,6 +317,7 @@ impl RenderOnce for Text {
             el = el.underline();
         }
         if let Some(lines) = self.max_lines {
+            el = el.min_w(zero_length(theme));
             el = if lines <= 1 {
                 el.truncate()
             } else {
@@ -335,7 +336,9 @@ impl RenderOnce for Text {
         };
         el = el.child(shown);
         if let Some(id) = self.id {
+            let id_for_debug = id.clone();
             el.id(id)
+                .debug_selector(move || id_for_debug.to_string())
                 .role(Role::Label)
                 .aria_label(a11y_label)
                 .into_any_element()
@@ -449,8 +452,10 @@ impl RenderOnce for Heading {
             self.text
         };
 
+        let id_for_debug = self.id.clone();
         let mut el = div()
             .id(self.id)
+            .debug_selector(move || id_for_debug.to_string())
             .role(Role::Heading)
             .aria_level(aria_level)
             .aria_label(a11y_label);
@@ -458,7 +463,7 @@ impl RenderOnce for Heading {
         el = tone.apply(el, theme);
         el = self.align.apply(el, direction);
         if self.truncate {
-            el = el.truncate();
+            el = el.min_w(zero_length(theme)).truncate();
         }
         el.style().refine(&self.refinement);
         el.child(display_text)
