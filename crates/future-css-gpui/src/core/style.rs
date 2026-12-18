@@ -5,6 +5,7 @@
 use crate::{Direction, Theme, Token};
 use fc_tokens::{Length as TokenLength, Value};
 use gpui::{AbsoluteLength, DefiniteLength, FontWeight, Hsla, Length, SharedString, Styled};
+use std::time::Duration;
 
 /// Estimated ratio of `1ch` (width of `0`) to `1em` for font-relative measures
 /// (`--fc-size-measure`, `--fc-size-content-max`) in gpui layout.
@@ -26,6 +27,39 @@ pub(crate) const RATIO_STANDARD: f32 = 4.0 / 3.0;
 pub(crate) const RATIO_LANDSCAPE: f32 = 16.0 / 9.0;
 pub(crate) const RATIO_WIDE: f32 = 21.0 / 9.0;
 pub(crate) const RATIO_PORTRAIT: f32 = 3.0 / 4.0;
+
+/// Relative `em` scales for [`crate::components::icon::IconSize`] (`icon.css`).
+pub(crate) const ICON_SIZE_SM_EM: f32 = 1.0;
+pub(crate) const ICON_SIZE_MD_EM: f32 = 1.25;
+pub(crate) const ICON_SIZE_LG_EM: f32 = 1.5;
+
+/// Width-to-height ratio for `.fc-spinner--dots` (`spinner.css`).
+pub(crate) const SPINNER_DOTS_WIDTH_SCALE: f32 = 1.6;
+/// Multipliers over `--fc-duration-normal` (`200ms`) for upstream spinner cycles (`spinner.css`).
+pub(crate) const SPINNER_RING_DURATION_SCALE: f32 = 3.5; // 0.7s
+pub(crate) const SPINNER_ARC_DURATION_SCALE: f32 = 4.5; // 0.9s
+pub(crate) const SPINNER_DOTS_DURATION_SCALE: f32 = 6.0; // 1.2s
+pub(crate) const SPINNER_PULSE_DURATION_SCALE: f32 = 8.0; // 1.6s
+pub(crate) const SPINNER_BARS_DURATION_SCALE: f32 = 5.0; // 1.0s
+pub(crate) const SPINNER_ORBIT_DURATION_SCALE: f32 = 7.0; // 1.4s
+pub(crate) const SPINNER_SPARKLE_DURATION_SCALE: f32 = 8.0; // 1.6s
+
+/// Relative `em` scales for `.fc-kbd` (`badge.css`).
+pub(crate) const KBD_MIN_WIDTH_EM: f32 = 1.5;
+pub(crate) const KBD_PAD_INLINE_EM: f32 = 0.35;
+pub(crate) const KBD_FONT_SIZE_EM: f32 = 0.8;
+pub(crate) const KBD_LINE_HEIGHT: f32 = 1.6;
+
+/// Avatar size scales in `rem`, font ratio, overlap offset, and presence badge ratio (`avatar.css`).
+pub(crate) const AVATAR_XS_REMS: f32 = 1.25;
+pub(crate) const AVATAR_SM_REMS: f32 = 1.5;
+pub(crate) const AVATAR_MD_REMS: f32 = 2.0;
+pub(crate) const AVATAR_LG_REMS: f32 = 2.75;
+pub(crate) const AVATAR_XL_REMS: f32 = 4.0;
+pub(crate) const AVATAR_FONT_RATIO: f32 = 0.4;
+pub(crate) const AVATAR_GROUP_OVERLAP_RATIO: f32 = -0.2;
+pub(crate) const AVATAR_STATUS_RATIO: f32 = 0.28;
+pub(crate) const AVATAR_STATUS_MIN_REMS: f32 = 0.375;
 
 /// Background surface tokens from `utilities.css` and `tokens.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -127,6 +161,63 @@ pub(crate) fn border_end<E: Styled>(el: E, direction: Direction, length: Absolut
     } else {
         el.border_r(length)
     }
+}
+
+/// Applies inline-start inset offset, mirroring left/right when `direction` is RTL.
+pub(crate) fn inset_start<E: Styled>(
+    el: E,
+    direction: Direction,
+    length: impl Into<Length> + Clone,
+) -> E {
+    if direction == Direction::Rtl {
+        el.right(length)
+    } else {
+        el.left(length)
+    }
+}
+
+/// Applies inline-end inset offset, mirroring right/left when `direction` is RTL.
+pub(crate) fn inset_end<E: Styled>(
+    el: E,
+    direction: Direction,
+    length: impl Into<Length> + Clone,
+) -> E {
+    if direction == Direction::Rtl {
+        el.left(length)
+    } else {
+        el.right(length)
+    }
+}
+
+/// Transparent colour helper so components avoid literal colour constructors.
+#[must_use]
+pub(crate) fn transparent_color() -> Hsla {
+    gpui::transparent_black()
+}
+
+/// Relative line-height helper for CSS unitless line-height multipliers.
+#[must_use]
+pub(crate) fn relative_line_height(multiplier: f32) -> DefiniteLength {
+    gpui::relative(multiplier)
+}
+
+/// Scales a theme duration token by `scale`, defaulting to a non-zero fallback
+/// only if the token is missing or `scale` is non-positive.
+#[must_use]
+pub(crate) fn scaled_duration(theme: Theme, token: Token, scale: f32) -> Duration {
+    let base = theme
+        .duration(token)
+        .unwrap_or_else(|| Duration::from_millis(200));
+    if !scale.is_finite() || scale <= 0.0 {
+        return base;
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "finite positive scaled duration fits easily within u64 microseconds"
+    )]
+    let micros = (base.as_secs_f64() * f64::from(scale) * 1_000_000.0).round() as u64;
+    Duration::from_micros(micros.max(1))
 }
 
 /// Blends `a` and `b` in premultiplied sRGB space, where `weight_b` in `0.0..=1.0`
@@ -579,6 +670,25 @@ mod tests {
         assert_eq!(
             hidden.style().size.width,
             theme.length(Token::SpacePx).map(Into::into)
+        );
+
+        let offset = px(8.0);
+        let mut ltr_start_inset = inset_start(div(), Direction::Ltr, offset);
+        assert_eq!(ltr_start_inset.style().inset.left, Some(offset.into()));
+        let mut rtl_start_inset = inset_start(div(), Direction::Rtl, offset);
+        assert_eq!(rtl_start_inset.style().inset.right, Some(offset.into()));
+        let mut ltr_end_inset = inset_end(div(), Direction::Ltr, offset);
+        assert_eq!(ltr_end_inset.style().inset.right, Some(offset.into()));
+        let mut rtl_end_inset = inset_end(div(), Direction::Rtl, offset);
+        assert_eq!(rtl_end_inset.style().inset.left, Some(offset.into()));
+
+        assert_eq!(
+            scaled_duration(theme, Token::DurationNormal, SPINNER_RING_DURATION_SCALE),
+            Duration::from_millis(700)
+        );
+        assert_eq!(
+            scaled_duration(theme, Token::DurationNormal, f32::NAN),
+            Duration::from_millis(200)
         );
     }
 }

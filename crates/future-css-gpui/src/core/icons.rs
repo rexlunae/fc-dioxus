@@ -39,19 +39,32 @@ pub(crate) fn icon_svg(
     color: Hsla,
     direction: Direction,
 ) -> impl IntoElement {
+    icon_svg_colored(name, size, Some(color), direction)
+}
+
+/// Renders an upstream icon from [`IconName`] into a square canvas of `size`,
+/// using `color` when provided or inheriting `window.text_style().color`
+/// (`currentColor`) when `None`.
+pub(crate) fn icon_svg_colored(
+    name: IconName,
+    size: AbsoluteLength,
+    color: Option<Hsla>,
+    direction: Direction,
+) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, (), window, _cx| {
+            let paint_color = color.unwrap_or_else(|| window.text_style().color);
             let width = bounds.size.width.as_f32();
             let height = bounds.size.height.as_f32();
             let extent = width.min(height);
-            if !extent.is_finite() || extent <= 0.0 || color.is_transparent() {
+            if !extent.is_finite() || extent <= 0.0 || paint_color.is_transparent() {
                 return;
             }
             let origin_x = bounds.origin.x.as_f32() + (width - extent) * 0.5;
             let origin_y = bounds.origin.y.as_f32() + (height - extent) * 0.5;
             if let Some(path) = build_icon_path(name, direction, origin_x, origin_y, extent) {
-                window.paint_path(path, color);
+                window.paint_path(path, paint_color);
             }
         },
     )
