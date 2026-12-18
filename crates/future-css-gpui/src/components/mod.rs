@@ -2,6 +2,8 @@
 
 pub mod avatar;
 pub mod badge;
+pub mod button;
+pub mod card;
 pub mod divider;
 pub mod icon;
 pub mod layout;
@@ -11,6 +13,8 @@ pub mod utilities;
 
 pub use avatar::{Avatar, AvatarGroup, AvatarSize, AvatarStatus, initials};
 pub use badge::{Badge, BadgeTone, Kbd};
+pub use button::{Button, ButtonPalette, ButtonSize, ButtonVariant, IconButton};
+pub use card::{Card, CardSurface, CardSurfaceStyle};
 pub use divider::{Divider, DividerInset};
 pub use icon::{Icon, IconSize};
 pub use layout::{

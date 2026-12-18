@@ -23,6 +23,20 @@ pub(crate) fn from_keystroke(keystroke: &gpui::Keystroke) -> Option<fc_spec::Key
     })
 }
 
+/// Returns the GPUI [`KeyboardButton`](gpui::KeyboardButton) when `event` is an
+/// unmodified, non-repeated `Enter` or `Space` activation keystroke.
+#[must_use]
+pub(crate) fn activation_button(event: &gpui::KeyDownEvent) -> Option<gpui::KeyboardButton> {
+    if event.is_held || event.keystroke.modifiers.modified() {
+        return None;
+    }
+    match from_keystroke(&event.keystroke)? {
+        fc_spec::Key::Enter => Some(gpui::KeyboardButton::Enter),
+        fc_spec::Key::Space => Some(gpui::KeyboardButton::Space),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,5 +69,47 @@ mod tests {
             assert!(parsed.is_some());
             assert_eq!(parsed.as_ref().and_then(from_keystroke), None);
         }
+    }
+
+    #[test]
+    fn activation_button_accepts_only_unmodified_non_held_enter_and_space() {
+        let make = |raw: &'static str, is_held: bool| {
+            Keystroke::parse(raw)
+                .ok()
+                .map(|keystroke| gpui::KeyDownEvent {
+                    keystroke,
+                    is_held,
+                    prefer_character_input: false,
+                })
+        };
+
+        assert_eq!(
+            make("enter", false).as_ref().and_then(activation_button),
+            Some(gpui::KeyboardButton::Enter)
+        );
+        assert_eq!(
+            make("space", false).as_ref().and_then(activation_button),
+            Some(gpui::KeyboardButton::Space)
+        );
+        assert_eq!(
+            make("enter", true).as_ref().and_then(activation_button),
+            None
+        );
+        assert_eq!(
+            make("ctrl-enter", false)
+                .as_ref()
+                .and_then(activation_button),
+            None
+        );
+        assert_eq!(
+            make("shift-space", false)
+                .as_ref()
+                .and_then(activation_button),
+            None
+        );
+        assert_eq!(
+            make("tab", false).as_ref().and_then(activation_button),
+            None
+        );
     }
 }

@@ -9,8 +9,8 @@
 "components/badge.css" = { status = "done", reviewed = "acd10697c7f7934c" }
 "components/breadcrumb.css" = { status = "pending", reason = "not started" }
 "components/button-group.css" = { status = "pending", reason = "not started" }
-"components/button.css" = { status = "pending", reason = "Phase 1 (visual)" }
-"components/card.css" = { status = "pending", reason = "Phase 1 (visual)" }
+"components/button.css" = { status = "done", reviewed = "5da8c43885b50196" }
+"components/card.css" = { status = "done", reviewed = "83a4288865285d45" }
 "components/carousel.css" = { status = "pending", reason = "not started" }
 "components/chat.css" = { status = "pending", reason = "not started" }
 "components/check.css" = { status = "pending", reason = "not started" }

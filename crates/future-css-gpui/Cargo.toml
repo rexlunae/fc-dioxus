@@ -75,3 +75,7 @@ required-features = ["testing"]
 [[test]]
 name = "visual_primitives"
 required-features = ["testing"]
+
+[[test]]
+name = "actions_and_cards"
+required-features = ["testing"]

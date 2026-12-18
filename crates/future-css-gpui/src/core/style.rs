@@ -4,7 +4,10 @@
 
 use crate::{Direction, Theme, Token};
 use fc_tokens::{Length as TokenLength, Value};
-use gpui::{AbsoluteLength, DefiniteLength, FontWeight, Hsla, Length, SharedString, Styled};
+use gpui::{
+    AbsoluteLength, BoxShadow, DefiniteLength, FontWeight, Hsla, Length, Pixels, SharedString,
+    Styled,
+};
 use std::time::Duration;
 
 /// Estimated ratio of `1ch` (width of `0`) to `1em` for font-relative measures
@@ -62,6 +65,13 @@ pub(crate) const AVATAR_FONT_RATIO: f32 = 0.4;
 pub(crate) const AVATAR_GROUP_OVERLAP_RATIO: f32 = -0.2;
 pub(crate) const AVATAR_STATUS_RATIO: f32 = 0.28;
 pub(crate) const AVATAR_STATUS_MIN_REMS: f32 = 0.375;
+
+/// Mix ratios and fallback overlay opacities from `button.css`.
+pub(crate) const BUTTON_SECONDARY_HOVER_BORDER_MIX: f32 = 0.40;
+pub(crate) const BUTTON_SUBTLE_ACTIVE_OVERLAY_SCALE: f32 = 1.5;
+const DEFAULT_HOVER_OVERLAY_OPACITY: f32 = 0.08;
+const DEFAULT_PRESSED_OVERLAY_OPACITY: f32 = 0.12;
+const FOCUS_RING_REM_PX: f32 = 16.0;
 
 /// Background surface tokens from `utilities.css` and `tokens.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -195,6 +205,63 @@ pub(crate) fn inset_end<E: Styled>(
 #[must_use]
 pub(crate) fn transparent_color() -> Hsla {
     gpui::transparent_black()
+}
+
+/// Overlay opacity for hovered neutral controls (`--fc-opacity-hover-overlay`).
+#[must_use]
+pub(crate) fn hover_overlay_opacity(theme: Theme) -> f32 {
+    theme
+        .number(Token::OpacityHoverOverlay)
+        .filter(|value| value.is_finite())
+        .unwrap_or(DEFAULT_HOVER_OVERLAY_OPACITY)
+        .clamp(0.0, 1.0)
+}
+
+/// Overlay opacity for pressed neutral controls (`--fc-opacity-pressed-overlay`).
+#[must_use]
+pub(crate) fn pressed_overlay_opacity(theme: Theme) -> f32 {
+    theme
+        .number(Token::OpacityPressedOverlay)
+        .filter(|value| value.is_finite())
+        .unwrap_or(DEFAULT_PRESSED_OVERLAY_OPACITY)
+        .clamp(0.0, 1.0)
+}
+
+/// Resolves an [`AbsoluteLength`] to [`Pixels`] using the `16px` root rem baseline.
+#[must_use]
+fn absolute_length_to_pixels(length: AbsoluteLength) -> Pixels {
+    match length {
+        AbsoluteLength::Pixels(value) => value,
+        AbsoluteLength::Rems(value) => gpui::px(value.0 * FOCUS_RING_REM_PX),
+    }
+}
+
+/// Two-ring focus indicator matching upstream's `:focus-visible` offset gap
+/// (`--fc-space-0-5` in `--fc-color-focus-ring-offset`) surrounded by the focus
+/// ring (`--fc-border-width-focus` in `--fc-color-focus-ring`).
+///
+/// GPUI paints shadows in slice order, so the wider outer ring goes first and
+/// the inner offset ring paints on top of it.
+#[must_use]
+pub(crate) fn focus_ring_shadows(theme: Theme) -> Vec<BoxShadow> {
+    let zero = gpui::px(0.0);
+    let offset = theme
+        .length(Token::Space05)
+        .map_or(zero, absolute_length_to_pixels);
+    let ring = theme
+        .length(Token::BorderWidthFocus)
+        .map_or(zero, absolute_length_to_pixels);
+    let outer_spread = offset + ring;
+    let ring_color = theme.color(Token::ColorFocusRing);
+    let offset_color = theme.color(Token::ColorFocusRingOffset);
+    vec![
+        BoxShadow::new(zero, zero, ring_color)
+            .blur_radius(zero)
+            .spread_radius(outer_spread),
+        BoxShadow::new(zero, zero, offset_color)
+            .blur_radius(zero)
+            .spread_radius(offset),
+    ]
 }
 
 /// Relative line-height helper for CSS unitless line-height multipliers.
@@ -692,5 +759,23 @@ mod tests {
             scaled_duration(theme, Token::DurationNormal, f32::NAN),
             Duration::from_millis(200)
         );
+
+        let rings = focus_ring_shadows(theme);
+        assert_eq!(rings.len(), 2);
+        assert_eq!(
+            rings.first().map(|s| s.color),
+            Some(theme.color(Token::ColorFocusRing))
+        );
+        assert_eq!(
+            rings.get(1).map(|s| s.color),
+            Some(theme.color(Token::ColorFocusRingOffset))
+        );
+        assert!(rings.first().is_some_and(|outer| {
+            rings
+                .get(1)
+                .is_some_and(|inner| outer.spread_radius > inner.spread_radius)
+        }));
+        assert!((hover_overlay_opacity(theme) - 0.08).abs() < 1e-4);
+        assert!((pressed_overlay_opacity(theme) - 0.12).abs() < 1e-4);
     }
 }
