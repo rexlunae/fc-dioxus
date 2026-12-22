@@ -1,11 +1,13 @@
 //! Inline code and syntax-highlighted code blocks from `code.css` and `base.css`.
 
 use crate::{
-    AccessibleName, ActiveTheme, IconName, Theme, ThemeToken, Token,
+    AccessibleName, ActiveTheme, Direction, IconName, Theme, ThemeToken, Token,
     components::icon::IconSize,
     core::{
         icons::icon_svg_colored,
-        keys::{activation_button, attach_horizontal_scroll, attach_tab_focus},
+        keys::{
+            HorizontalScrollConfig, activation_button, attach_horizontal_scroll, attach_tab_focus,
+        },
         styling::{
             CODE_COPY_HOVER_MIX, INLINE_CODE_FONT_SIZE_EM, INLINE_CODE_PAD_INLINE_EM,
             focus_ring_shadows, line_height, mix, pad_block, pad_inline, row_direction,
@@ -634,8 +636,11 @@ fn build_source_element(
         stateful_source = attach_horizontal_scroll(
             &source_id,
             stateful_source.overflow_x_scroll().overflow_y_hidden(),
-            scroll_handle,
-            None,
+            HorizontalScrollConfig {
+                scroll_handle,
+                focus_handle: None,
+                direction: Direction::Ltr,
+            },
             theme,
             window,
             cx,

@@ -875,8 +875,10 @@ fn scroll_x_is_tab_focusable_and_scrolls_with_keyboard_keys(cx: &mut TestAppCont
     assert_eq!(scroll_handle.max_offset().x, px(100.0));
     assert_eq!(initial_ox3.map(|b| b.origin.x), Some(px(200.0)));
 
-    // Modified keys do not scroll.
+    // Modified keys (including Shift shortcuts) do not scroll.
     press_and_release_key(view_cx, "ctrl-right");
+    press_and_release_key(view_cx, "shift-end");
+    press_and_release_key(view_cx, "shift-right");
     assert_eq!(scroll_handle.offset().x, px(0.0));
 
     // ArrowRight moves by 3 * Space4 (48px).
@@ -929,5 +931,69 @@ fn scroll_x_is_tab_focusable_and_scrolls_with_keyboard_keys(cx: &mut TestAppCont
         default_ox3
             .is_some_and(|b| b.origin.x >= px(0.0) && b.origin.x + b.size.width <= px(200.0)),
         "keyed ScrollHandle must scroll default ScrollX on End: {default_ox3:?}"
+    );
+}
+
+#[gpui::test]
+fn scroll_x_rtl_reverses_logical_scroll_keys_and_ignores_shift_shortcuts(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        Theme::install(cx, Scheme::Light);
+        Theme::set_direction(cx, Direction::Rtl);
+    });
+    let scroll_handle = ScrollHandle::new();
+    let focus_handle = cx.update(|cx| cx.focus_handle());
+
+    let (_view, view_cx) = cx.add_window_view(|_, _| ScrollXKeyboardFixture {
+        scroll_handle: Some(scroll_handle.clone()),
+        focus_handle: Some(focus_handle.clone()),
+    });
+    view_cx.run_until_parked();
+
+    let focused = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    assert_eq!(focused, Some(focus_handle));
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+    assert_eq!(scroll_handle.max_offset().x, px(100.0));
+
+    // Shift-modified shortcuts must not scroll in RTL either.
+    press_and_release_key(view_cx, "shift-home");
+    press_and_release_key(view_cx, "shift-right");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+
+    // In RTL, logical Home jumps to the physical right (-max_offset.x), revealing item One.
+    press_and_release_key(view_cx, "home");
+    assert_eq!(scroll_handle.offset().x, px(-100.0));
+    let ox1_at_home = view_cx.debug_bounds("kbd-ox-1");
+    assert!(
+        ox1_at_home
+            .is_some_and(|b| b.origin.x >= px(0.0) && b.origin.x + b.size.width <= px(200.0)),
+        "RTL Home must reveal item One inside [0, 200]: {ox1_at_home:?}"
+    );
+
+    // Physical ArrowLeft moves physically left (+step toward 0).
+    press_and_release_key(view_cx, "left");
+    assert_eq!(scroll_handle.offset().x, px(-52.0));
+
+    // Physical ArrowRight moves physically right (-step toward -max_offset.x).
+    press_and_release_key(view_cx, "right");
+    assert_eq!(scroll_handle.offset().x, px(-100.0));
+
+    // Logical PageDown advances toward logical end (physical left, 0.0).
+    press_and_release_key(view_cx, "pagedown");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+
+    // Logical PageUp moves back toward logical start (physical right, -max_offset.x).
+    press_and_release_key(view_cx, "pageup");
+    assert_eq!(scroll_handle.offset().x, px(-100.0));
+
+    // Logical End jumps to physical left (0.0), revealing item Three.
+    press_and_release_key(view_cx, "end");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+    let ox3_at_end = view_cx.debug_bounds("kbd-ox-3");
+    assert!(
+        ox3_at_end.is_some_and(|b| b.origin.x >= px(0.0) && b.origin.x + b.size.width <= px(200.0)),
+        "RTL End must reveal item Three inside [0, 200]: {ox3_at_end:?}"
     );
 }

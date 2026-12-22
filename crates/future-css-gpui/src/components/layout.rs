@@ -5,7 +5,7 @@ use crate::{
     components::utilities::Surface,
     core::{
         a11y::{AUTO_ID_CLAMP, auto_element_id},
-        keys::attach_horizontal_scroll,
+        keys::{HorizontalScrollConfig, attach_horizontal_scroll},
         styling::{
             CONTAINER_DEFAULT_REMS, CONTAINER_NARROW_REMS, CONTAINER_WIDE_REMS,
             GRID_AUTO_DEFAULT_REMS, GRID_AUTO_DENSE_REMS, GRID_AUTO_WIDE_REMS, RATIO_LANDSCAPE,
@@ -1412,8 +1412,11 @@ impl RenderOnce for ScrollX {
         let el = attach_horizontal_scroll(
             &id,
             el,
-            self.scroll_handle,
-            self.focus_handle.as_ref(),
+            HorizontalScrollConfig {
+                scroll_handle: self.scroll_handle,
+                focus_handle: self.focus_handle.as_ref(),
+                direction,
+            },
             theme,
             window,
             cx,

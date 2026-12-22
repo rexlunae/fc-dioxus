@@ -4,7 +4,7 @@
 #![allow(dead_code, reason = "used by interactive components in Phase 1+")]
 
 use crate::{
-    Theme,
+    Direction, Theme,
     core::{
         a11y::A11yClickListener,
         styling::{HORIZONTAL_SCROLL_PAGE_RATIO, focus_ring_shadows, horizontal_scroll_step},
@@ -172,19 +172,29 @@ pub(crate) fn attach_blocked_guards(
     })
 }
 
+/// Configuration for [`attach_horizontal_scroll`].
+pub(crate) struct HorizontalScrollConfig<'a> {
+    pub(crate) scroll_handle: Option<ScrollHandle>,
+    pub(crate) focus_handle: Option<&'a FocusHandle>,
+    pub(crate) direction: Direction,
+}
+
 /// Wires Tab focus, focus-visible ring, tracked [`ScrollHandle`], and unmodified
 /// horizontal scrolling keys (`ArrowLeft`, `ArrowRight`, `PageUp`, `PageDown`,
 /// `Home`, `End`) onto a horizontally scrollable container.
+///
+/// Physical arrow keys always move left/right; logical `Home`/`End`/`PageUp`/
+/// `PageDown` follow `config.direction` so RTL strips start at the right edge
+/// (`-max_offset.x`) and end at the left edge (`0.0`).
 pub(crate) fn attach_horizontal_scroll(
     id: &ElementId,
     el: Stateful<Div>,
-    scroll_handle: Option<ScrollHandle>,
-    focus_handle: Option<&FocusHandle>,
+    config: HorizontalScrollConfig<'_>,
     theme: Theme,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
-    let handle = if let Some(handle) = scroll_handle {
+    let handle = if let Some(handle) = config.scroll_handle {
         handle
     } else {
         let key: ElementId = (id.clone(), "fc-scroll-x").into();
@@ -193,13 +203,13 @@ pub(crate) fn attach_horizontal_scroll(
             .read(cx)
             .clone()
     };
+    let content_direction = config.direction;
     let step = horizontal_scroll_step(theme, window.rem_size());
     let focus_ring = focus_ring_shadows(theme);
-    let el = attach_tab_focus(el.track_scroll(&handle), focus_handle, true)
+    let el = attach_tab_focus(el.track_scroll(&handle), config.focus_handle, true)
         .focus_visible(move |s| s.shadow(focus_ring));
     el.on_key_down(move |event, window, cx| {
-        let mods = event.keystroke.modifiers;
-        if mods.control || mods.alt || mods.platform || mods.function {
+        if event.keystroke.modifiers.modified() {
             return;
         }
         let Some(key) = from_keystroke(&event.keystroke) else {
@@ -222,13 +232,17 @@ pub(crate) fn attach_horizontal_scroll(
         }
         let current = handle.offset();
         let page = (handle.bounds().size.width * HORIZONTAL_SCROLL_PAGE_RATIO).max(step);
-        let next_x = match key {
-            fc_spec::Key::ArrowRight => (current.x - step).max(-max_x),
-            fc_spec::Key::ArrowLeft => (current.x + step).min(px(0.0)),
-            fc_spec::Key::PageDown => (current.x - page).max(-max_x),
-            fc_spec::Key::PageUp => (current.x + page).min(px(0.0)),
-            fc_spec::Key::Home => px(0.0),
-            fc_spec::Key::End => -max_x,
+        let next_x = match (key, content_direction) {
+            (fc_spec::Key::ArrowRight, _) => (current.x - step).max(-max_x),
+            (fc_spec::Key::ArrowLeft, _) => (current.x + step).min(px(0.0)),
+            (fc_spec::Key::PageDown, Direction::Ltr) | (fc_spec::Key::PageUp, Direction::Rtl) => {
+                (current.x - page).max(-max_x)
+            }
+            (fc_spec::Key::PageUp, Direction::Ltr) | (fc_spec::Key::PageDown, Direction::Rtl) => {
+                (current.x + page).min(px(0.0))
+            }
+            (fc_spec::Key::Home, Direction::Ltr) | (fc_spec::Key::End, Direction::Rtl) => px(0.0),
+            (fc_spec::Key::End, Direction::Ltr) | (fc_spec::Key::Home, Direction::Rtl) => -max_x,
             _ => return,
         };
         window.prevent_default();
