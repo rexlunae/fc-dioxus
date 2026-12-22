@@ -744,6 +744,67 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
 
 [[package]]
+name = "fc-context-menu"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+
+[[package]]
+name = "fc-core"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "fc-diff"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+
+[[package]]
+name = "fc-git"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+
+[[package]]
+name = "fc-grid"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+dependencies = [
+ "fc-core",
+ "serde",
+]
+
+[[package]]
+name = "fc-highlight"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+
+[[package]]
+name = "fc-model"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+dependencies = [
+ "fc-core",
+ "serde",
+]
+
+[[package]]
+name = "fc-rich-text"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+dependencies = [
+ "fc-core",
+ "fc-model",
+ "serde",
+]
+
+[[package]]
+name = "fc-select"
+version = "0.1.0"
+source = "git+https://github.com/rexlunae/future-css?rev=f30e0f0de43cc6e80d98a51a9e980cac75b5f006#f30e0f0de43cc6e80d98a51a9e980cac75b5f006"
+
+[[package]]
 name = "fc-spec"
 version = "0.1.5"
 
@@ -856,6 +917,16 @@ dependencies = [
 name = "future-css-gpui"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
+ "fc-context-menu",
+ "fc-core",
+ "fc-diff",
+ "fc-git",
+ "fc-grid",
+ "fc-highlight",
+ "fc-model",
+ "fc-rich-text",
+ "fc-select",
  "fc-spec",
  "fc-tokens",
  "gpui",

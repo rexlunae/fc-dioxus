@@ -99,6 +99,7 @@ pub(crate) fn heading_with_id(
     children: Element,
 ) -> Element {
     let id = id.to_string();
+    #[allow(clippy::match_same_arms)]
     match level {
         HeadingLevel::H1 => rsx! { h1 { class, id, {children} } },
         HeadingLevel::H2 => rsx! { h2 { class, id, {children} } },
@@ -106,11 +107,14 @@ pub(crate) fn heading_with_id(
         HeadingLevel::H4 => rsx! { h4 { class, id, {children} } },
         HeadingLevel::H5 => rsx! { h5 { class, id, {children} } },
         HeadingLevel::H6 => rsx! { h6 { class, id, {children} } },
+        // `HeadingLevel` is `#[non_exhaustive]` in `fc-spec`; fall back to its default (`H3`).
+        _ => rsx! { h3 { class, id, {children} } },
     }
 }
 
 /// A heading at a caller-chosen level, so components never hard-code document outline.
 pub(crate) fn heading(level: HeadingLevel, class: String, children: Element) -> Element {
+    #[allow(clippy::match_same_arms)]
     match level {
         HeadingLevel::H1 => rsx! { h1 { class, {children} } },
         HeadingLevel::H2 => rsx! { h2 { class, {children} } },
@@ -118,6 +122,8 @@ pub(crate) fn heading(level: HeadingLevel, class: String, children: Element) -> 
         HeadingLevel::H4 => rsx! { h4 { class, {children} } },
         HeadingLevel::H5 => rsx! { h5 { class, {children} } },
         HeadingLevel::H6 => rsx! { h6 { class, {children} } },
+        // `HeadingLevel` is `#[non_exhaustive]` in `fc-spec`; fall back to its default (`H3`).
+        _ => rsx! { h3 { class, {children} } },
     }
 }
 

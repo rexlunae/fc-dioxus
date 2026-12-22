@@ -4,7 +4,16 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { typedValue } from "./typed-tokens.mjs";
+import vm from "node:vm";
+import {
+  evalColorMixConcrete,
+  parseThemeExpr,
+  rustFloat,
+  rustRgba,
+  splitLightDark,
+  typedValue,
+  variantName,
+} from "./typed-tokens.mjs";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pinText = readFileSync(join(root, "upstream.toml"), "utf8");
@@ -111,6 +120,944 @@ impl Token {
 `;
 }
 
+function parseThemePresets(presetsSource) {
+  const stripped = stripTypeScriptTypes(presetsSource, { mode: "strip" })
+    .replace(/\bexport\s+type\b[^\n]*/g, "")
+    .replace(/\bexport\s+(?=const|function|let|var)/g, "");
+  const sandbox = {};
+  vm.runInNewContext(`${stripped}\nthis.__presets = { themePresets, themePalettes };`, sandbox);
+  const { themePresets, themePalettes } = sandbox.__presets ?? {};
+  if (!Array.isArray(themePresets) || !Array.isArray(themePalettes)) {
+    throw new Error("upstream/theme-presets.ts missing themePresets or themePalettes");
+  }
+  return { themePresets, themePalettes };
+}
+
+function parseCssBlocks(cssText) {
+  const cleaned = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+  const blocks = [];
+  function walk(text, media) {
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /\s/.test(text[i])) i++;
+      if (i >= text.length) break;
+      const brace = text.indexOf("{", i);
+      if (brace === -1) break;
+      const header = text.slice(i, brace).trim();
+      let depth = 0;
+      let end = brace;
+      let quote = null;
+      for (; end < text.length; end++) {
+        const ch = text[end];
+        if (quote) {
+          if (ch === "\\" && end + 1 < text.length) end++;
+          else if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === "\"" || ch === "'") quote = ch;
+        else if (ch === "{") depth++;
+        else if (ch === "}" && --depth === 0) break;
+      }
+      if (depth !== 0) throw new Error(`unbalanced CSS block in themes.css near: ${header}`);
+      const inner = text.slice(brace + 1, end);
+      if (header.startsWith("@")) {
+        if (/^@layer\b/i.test(header)) {
+          walk(inner, media);
+        } else if (/^@media\b/i.test(header)) {
+          if (/prefers-contrast\s*:\s*more/i.test(header)) walk(inner, "high-contrast");
+          else if (/forced-colors\s*:\s*active/i.test(header)) {
+            // OS forced-colors uses CSS system colour keywords (`Highlight`, `Canvas`), not theme tokens.
+          } else if (/--fc-/.test(inner)) {
+            throw new Error(`unsupported @media rule with --fc-* overrides: ${header}`);
+          }
+        } else if (/--fc-/.test(inner)) {
+          throw new Error(`unsupported CSS at-rule with --fc-* overrides: ${header}`);
+        }
+      } else {
+        blocks.push({ media, selector: header, body: inner });
+      }
+      i = end + 1;
+    }
+  }
+  walk(cleaned, null);
+  return blocks;
+}
+
+function parseDecls(body) {
+  const decls = [];
+  let start = 0;
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i <= body.length; i++) {
+    const ch = body[i];
+    if (i < body.length && quote) {
+      if (ch === "\\" && i + 1 < body.length) i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (i < body.length && (ch === "\"" || ch === "'")) quote = ch;
+    else if (i < body.length && ch === "(") depth++;
+    else if (i < body.length && ch === ")") depth--;
+    else if (i === body.length || (depth === 0 && ch === ";")) {
+      const item = body.slice(start, i).trim();
+      start = i + 1;
+      if (!item) continue;
+      const colon = item.indexOf(":");
+      if (colon === -1) continue;
+      const prop = item.slice(0, colon).trim();
+      const val = item.slice(colon + 1).trim();
+      if (prop.startsWith("--fc-")) decls.push([prop, val]);
+    }
+  }
+  return decls;
+}
+
+function generateThemes(tokens, themesCss, presetsSource) {
+  const { themePresets, themePalettes } = parseThemePresets(presetsSource);
+  const designIds = themePresets.map(p => p.id);
+  const paletteIds = themePalettes.map(p => p.id);
+  const designVariants = designIds.map(variantName);
+  const paletteVariants = paletteIds.map(variantName);
+  if (new Set(designVariants).size !== designVariants.length) throw new Error("design variant collision");
+  if (new Set(paletteVariants).size !== paletteVariants.length) throw new Error("palette variant collision");
+  const paletteSet = new Set(paletteIds);
+  for (const preset of themePresets) {
+    if (!paletteSet.has(preset.palette)) {
+      throw new Error(`preset ${preset.id} pairs with unknown palette ${preset.palette}`);
+    }
+  }
+  const defaultDesign = themePresets.find(p => p.id === "future") ?? themePresets[0];
+  const defaultPalette = themePalettes.find(p => p.id === "default") ?? themePalettes[0];
+
+  const emptyPair = () => ({ light: new Map(), dark: new Map() });
+  const rootRaw = emptyPair();
+  const designRaw = new Map(designIds.map(id => [id, emptyPair()]));
+  const paletteRaw = new Map(paletteIds.map(id => [id, emptyPair()]));
+  const contrastRaw = emptyPair();
+
+  const addDecls = (target, schemes, decls) => {
+    for (const [prop, raw] of decls) {
+      const split = splitLightDark(raw);
+      if (schemes.includes("light")) target.light.set(prop, split ? split.light : raw);
+      if (schemes.includes("dark")) target.dark.set(prop, split ? split.dark : raw);
+    }
+  };
+
+  for (const { media, selector, body } of parseCssBlocks(themesCss)) {
+    const decls = parseDecls(body);
+    if (!decls.length) continue;
+    const isContrastAttr = /\[data-fc-contrast\s*=\s*"?high"?\]/i.test(selector);
+    const hasHcLight = /\[data-fc-theme\s*=\s*"?high-contrast-light"?\]/i.test(selector);
+    const hasHcDark = /\[data-fc-theme\s*=\s*"?high-contrast-dark"?\]/i.test(selector);
+    let m;
+    if (media === "high-contrast" || isContrastAttr || hasHcLight || hasHcDark) {
+      const schemes =
+        hasHcLight && !hasHcDark && media !== "high-contrast" && !isContrastAttr ? ["light"]
+        : hasHcDark && !hasHcLight && media !== "high-contrast" && !isContrastAttr ? ["dark"]
+        : ["light", "dark"];
+      addDecls(contrastRaw, schemes, decls);
+    } else if ((m = /\[data-fc-design\s*=\s*"?([a-z0-9-]+)"?\]/i.exec(selector))) {
+      const target = designRaw.get(m[1]);
+      if (!target) throw new Error(`themes.css references unknown design: ${m[1]}`);
+      addDecls(target, ["light", "dark"], decls);
+    } else if ((m = /\[data-fc-palette\s*=\s*"?([a-z0-9-]+)"?\]/i.exec(selector))) {
+      const target = paletteRaw.get(m[1]);
+      if (!target) throw new Error(`themes.css references unknown palette: ${m[1]}`);
+      addDecls(target, ["light", "dark"], decls);
+    } else if (selector.trim() === ":root") {
+      addDecls(rootRaw, ["light", "dark"], decls);
+    } else if (/\[data-fc-brand\s*=/.test(selector)) {
+      // Optional brand override is outside (Design, Palette, Scheme, Contrast).
+    } else {
+      throw new Error(`unexpected themes.css selector with --fc-* overrides: ${selector}`);
+    }
+  }
+
+  for (const id of designIds) {
+    if (!designRaw.get(id).light.size) throw new Error(`themes.css missing [data-fc-design="${id}"]`);
+  }
+  for (const id of paletteIds) {
+    if (!paletteRaw.get(id).light.size) throw new Error(`themes.css missing [data-fc-palette="${id}"]`);
+  }
+
+  const baseNames = Object.keys(tokens).filter(name => name.startsWith("--fc-")).sort((a, b) => a.localeCompare(b, "en"));
+  const knownTokens = new Set(baseNames);
+  const themeOnlySet = new Set();
+  for (const pair of [rootRaw, contrastRaw, ...designRaw.values(), ...paletteRaw.values()]) {
+    for (const map of [pair.light, pair.dark]) {
+      for (const prop of map.keys()) {
+        if (!knownTokens.has(prop)) themeOnlySet.add(prop);
+      }
+    }
+  }
+  const themeNames = [...themeOnlySet].sort((a, b) => a.localeCompare(b, "en"));
+  const themeVariants = themeNames.map(variantName);
+  if (new Set(themeVariants).size !== themeVariants.length) throw new Error("theme token variant collision");
+  const knownThemeTokens = new Set(themeNames);
+
+  // Verify base tokens repeated in `:root` of themes.css agree with tokens.json; keep only theme-only defaults in `:root`.
+  for (const scheme of ["light", "dark"]) {
+    for (const [prop, val] of [...rootRaw[scheme].entries()]) {
+      if (knownTokens.has(prop)) {
+        const expectedVal = typeof tokens[prop] === "string" ? tokens[prop] : tokens[prop][scheme];
+        if (typedValue(prop, val, knownTokens) !== typedValue(prop, expectedVal, knownTokens)) {
+          throw new Error(`themes.css :root ${prop} (${scheme}) disagrees with tokens.json`);
+        }
+        rootRaw[scheme].delete(prop);
+      }
+    }
+  }
+
+  const parseMap = map => {
+    const out = new Map();
+    for (const [prop, raw] of [...map.entries()].sort(([a], [b]) => a.localeCompare(b, "en"))) {
+      out.set(prop, parseThemeExpr(prop, raw, knownTokens, knownThemeTokens));
+    }
+    return out;
+  };
+  const rootAst = { light: parseMap(rootRaw.light), dark: parseMap(rootRaw.dark) };
+  const contrastAst = { light: parseMap(contrastRaw.light), dark: parseMap(contrastRaw.dark) };
+  const designAst = new Map(designIds.map(id => [id, { light: parseMap(designRaw.get(id).light), dark: parseMap(designRaw.get(id).dark) }]));
+  const paletteAst = new Map(paletteIds.map(id => [id, { light: parseMap(paletteRaw.get(id).light), dark: parseMap(paletteRaw.get(id).dark) }]));
+
+  const baseAst = { light: new Map(), dark: new Map() };
+  for (const name of baseNames) {
+    const entry = tokens[name];
+    const light = typeof entry === "string" ? entry : entry.light;
+    const dark = typeof entry === "string" ? entry : entry.dark;
+    baseAst.light.set(name, parseThemeExpr(name, light, knownTokens, knownThemeTokens));
+    baseAst.dark.set(name, parseThemeExpr(name, dark, knownTokens, knownThemeTokens));
+  }
+
+  // Deduplicate `color-mix` specs and dynamic shadow templates for Rust generation.
+  const mixSpecs = [];
+  const mixMap = new Map();
+  const internColorExpr = node => {
+    if (node.kind !== "mix") return node;
+    const interned = {
+      kind: "mix",
+      linear: node.linear,
+      a: internColorExpr(node.a),
+      weightA: node.weightA,
+      b: internColorExpr(node.b),
+      weightB: node.weightB,
+      alphaScale: node.alphaScale,
+    };
+    const key = JSON.stringify(interned);
+    let idx = mixMap.get(key);
+    if (idx === undefined) {
+      idx = mixSpecs.length;
+      mixMap.set(key, idx);
+      mixSpecs.push(interned);
+    }
+    return { kind: "mix_ref", index: idx };
+  };
+
+  const dynamicShadows = [];
+  const dynamicShadowMap = new Map();
+  const internExpr = ast => {
+    if (ast.kind === "gradient") {
+      if (ast.start.kind === "rgba" && ast.end.kind === "rgba") {
+        return {
+          kind: "value",
+          rust: `Value::Gradient(LinearGradient { angle_deg: ${rustFloat(ast.angleDeg)}, start: ${rustRgba(ast.start.rgba)}, end: ${rustRgba(ast.end.rgba)} })`,
+        };
+      }
+      return {
+        kind: "gradient",
+        angleDeg: ast.angleDeg,
+        start: internColorExpr(ast.start),
+        end: internColorExpr(ast.end),
+      };
+    }
+    if (ast.kind === "mix") {
+      return { kind: "mix_color", ref: internColorExpr(ast) };
+    }
+    if (ast.kind === "shadows" && !ast.concrete) {
+      const layers = ast.layers.map(l => ({
+        x: l.x,
+        y: l.y,
+        blur: l.blur,
+        spread: l.spread,
+        color: internColorExpr(l.color),
+      }));
+      const key = JSON.stringify(layers);
+      let idx = dynamicShadowMap.get(key);
+      if (idx === undefined) {
+        idx = dynamicShadows.length;
+        dynamicShadowMap.set(key, idx);
+        dynamicShadows.push({ layers, deps: collectShadowDeps(layers) });
+      }
+      return { kind: "dynamic_shadows", index: idx };
+    }
+    return ast;
+  };
+
+  function collectShadowDeps(layers) {
+    const deps = [];
+    const seen = new Set();
+    const add = (kind, isTheme, name) => {
+      const key = `${kind}:${isTheme ? 1 : 0}:${name}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        deps.push({ kind, isTheme, name });
+      }
+    };
+    const visitColor = c => {
+      if (c.kind === "token") add("color", false, c.name);
+      else if (c.kind === "theme") add("color", true, c.name);
+      else if (c.kind === "mix_ref") {
+        const spec = mixSpecs[c.index];
+        visitColor(spec.a);
+        visitColor(spec.b);
+      }
+    };
+    for (const l of layers) {
+      for (const dim of [l.x, l.y, l.blur, l.spread]) {
+        if (dim.kind === "token") add("length", false, dim.name);
+        else if (dim.kind === "theme") add("length", true, dim.name);
+      }
+      visitColor(l.color);
+    }
+    return deps;
+  }
+
+  for (const pair of [rootAst, contrastAst, ...designAst.values(), ...paletteAst.values()]) {
+    for (const scheme of ["light", "dark"]) {
+      for (const [prop, ast] of pair[scheme].entries()) {
+        pair[scheme].set(prop, internExpr(ast));
+      }
+    }
+  }
+
+  // JS mirror of the cascade resolver to verify every combination and precompute concrete shadow slices.
+  const lookupJs = (name, designId, paletteId, scheme, contrast) => {
+    if (contrast === "high" && contrastAst[scheme].has(name)) return contrastAst[scheme].get(name);
+    const p = paletteAst.get(paletteId)[scheme];
+    if (p.has(name)) return p.get(name);
+    const d = designAst.get(designId)[scheme];
+    if (d.has(name)) return d.get(name);
+    if (knownTokens.has(name)) return baseAst[scheme].get(name);
+    return rootAst[scheme].get(name);
+  };
+  const maxHops = baseNames.length + themeNames.length;
+  const resolveJs = (startName, designId, paletteId, scheme, contrast) => {
+    let cur = startName;
+    for (let i = 0; i < maxHops; i++) {
+      const expr = lookupJs(cur, designId, paletteId, scheme, contrast);
+      if (!expr) return null;
+      if (expr.kind === "alias") {
+        cur = expr.target;
+        continue;
+      }
+      return expr;
+    }
+    throw new Error(`token cycle detected starting at ${startName}`);
+  };
+  const resolveColorJs = (c, designId, paletteId, scheme, contrast, depth = 0) => {
+    if (depth >= 8) throw new Error("color-mix recursion too deep");
+    if (c.kind === "rgba") return c.rgba;
+    if (c.kind === "mix_ref") {
+      const spec = mixSpecs[c.index];
+      const ca = resolveColorJs(spec.a, designId, paletteId, scheme, contrast, depth + 1);
+      const cb = resolveColorJs(spec.b, designId, paletteId, scheme, contrast, depth + 1);
+      return evalColorMixConcrete(spec.linear, ca, spec.weightA, cb, spec.weightB, spec.alphaScale);
+    }
+    if (c.kind === "mix") {
+      const ca = resolveColorJs(c.a, designId, paletteId, scheme, contrast, depth + 1);
+      const cb = resolveColorJs(c.b, designId, paletteId, scheme, contrast, depth + 1);
+      return evalColorMixConcrete(c.linear, ca, c.weightA, cb, c.weightB, c.alphaScale);
+    }
+    const expr = resolveJs(c.name, designId, paletteId, scheme, contrast);
+    if (!expr || expr.kind !== "value" || !expr.rust.startsWith("Value::Color(")) {
+      throw new Error(`${c.name} does not resolve to a Color in (${designId}, ${paletteId}, ${scheme}, ${contrast})`);
+    }
+    const m = /Rgba \{ r: (\d+), g: (\d+), b: (\d+), a: ([^}]+) \}/.exec(expr.rust);
+    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: Number(m[4]) };
+  };
+  const resolveLengthRustJs = (dim, designId, paletteId, scheme, contrast) => {
+    if (dim.kind === "concrete") return dim.rust;
+    const expr = resolveJs(dim.name, designId, paletteId, scheme, contrast);
+    if (!expr || expr.kind !== "value") throw new Error(`${dim.name} does not resolve to a Length`);
+    const lm = /^Value::Length\((Length::[A-Za-z]+\([^)]+\))\)$/.exec(expr.rust);
+    if (lm) return lm[1];
+    if (expr.rust === "Value::Number(0.0)") return "Length::Px(0.0)";
+    throw new Error(`${dim.name} is not a length: ${expr.rust}`);
+  };
+  const f32BitsHex = val => {
+    const buf = new ArrayBuffer(4);
+    new DataView(buf).setFloat32(0, val, true);
+    const u = new DataView(buf).getUint32(0, true);
+    return `0x${u.toString(16).padStart(8, "0").replace(/^(.{4})(.{4})$/, "$1_$2")}`;
+  };
+  const lengthRustKey = rust => {
+    if (rust === "Length::Px(0.0)") return "(2, 0)";
+    const m = /^Length::(Rem|Px|Em|Ch)\(([^)]+)\)$/.exec(rust);
+    const tag = { Rem: 1, Px: 2, Em: 3, Ch: 4 }[m[1]];
+    return `(${tag}, ${f32BitsHex(Number(m[2]))})`;
+  };
+
+  // Enumerate all combinations to verify cascade resolution and collect concrete dynamic shadow slices.
+  const shadowSlices = [];
+  const shadowSliceMap = new Map();
+  const internShadowSlice = rustList => {
+    const key = rustList.join(", ");
+    let idx = shadowSliceMap.get(key);
+    if (idx === undefined) {
+      idx = shadowSlices.length;
+      shadowSliceMap.set(key, idx);
+      shadowSlices.push(rustList);
+    }
+    return idx;
+  };
+  const shadowGroupArms = dynamicShadows.map(() => new Map());
+
+  for (const designId of designIds) {
+    for (const paletteId of paletteIds) {
+      for (const scheme of ["light", "dark"]) {
+        for (const contrast of ["standard", "high"]) {
+          for (const name of [...baseNames, ...themeNames]) {
+            const expr = resolveJs(name, designId, paletteId, scheme, contrast);
+            if (!expr) throw new Error(`${name} missing in (${designId}, ${paletteId}, ${scheme}, ${contrast})`);
+            if (expr.kind === "gradient") {
+              resolveColorJs(expr.start, designId, paletteId, scheme, contrast);
+              resolveColorJs(expr.end, designId, paletteId, scheme, contrast);
+            } else if (expr.kind === "mix_color") {
+              resolveColorJs(expr.ref, designId, paletteId, scheme, contrast);
+            }
+          }
+          for (let g = 0; g < dynamicShadows.length; g++) {
+            const spec = dynamicShadows[g];
+            const depPatterns = spec.deps.map(dep => {
+              if (dep.kind === "color") {
+                const c = resolveColorJs({ kind: dep.isTheme ? "theme" : "token", name: dep.name }, designId, paletteId, scheme, contrast);
+                return `(${c.r}, ${c.g}, ${c.b}, ${f32BitsHex(c.a)})`;
+              }
+              const lenRust = resolveLengthRustJs({ kind: dep.isTheme ? "theme" : "token", name: dep.name }, designId, paletteId, scheme, contrast);
+              return lengthRustKey(lenRust);
+            });
+            const pat = depPatterns.length === 1 ? depPatterns[0] : `(${depPatterns.join(", ")})`;
+            if (!shadowGroupArms[g].has(pat)) {
+              const concrete = spec.layers.map(l => {
+                const x = resolveLengthRustJs(l.x, designId, paletteId, scheme, contrast);
+                const y = resolveLengthRustJs(l.y, designId, paletteId, scheme, contrast);
+                const blur = resolveLengthRustJs(l.blur, designId, paletteId, scheme, contrast);
+                const spread = resolveLengthRustJs(l.spread, designId, paletteId, scheme, contrast);
+                const col = resolveColorJs(l.color, designId, paletteId, scheme, contrast);
+                return `Shadow { x: ${x}, y: ${y}, blur: ${blur}, spread: ${spread}, color: ${rustRgba(col)} }`;
+              });
+              shadowGroupArms[g].set(pat, internShadowSlice(concrete));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const q = JSON.stringify;
+  const anyTokenRust = (isTheme, name) =>
+    isTheme ? `AnyToken::Theme(ThemeToken::${variantName(name)})` : `AnyToken::Base(Token::${variantName(name)})`;
+  const colorExprRust = c => {
+    if (c.kind === "rgba") return `ColorExpr::Rgba(${rustRgba(c.rgba)})`;
+    if (c.kind === "token") return `ColorExpr::Token(Token::${variantName(c.name)})`;
+    if (c.kind === "theme") return `ColorExpr::Theme(ThemeToken::${variantName(c.name)})`;
+    if (c.kind === "mix_ref") return `ColorExpr::Mix(${c.index})`;
+    throw new Error(`unexpected color AST kind: ${c.kind}`);
+  };
+  const exprRust = expr => {
+    if (expr.kind === "value") return `Expr::Value(${expr.rust})`;
+    if (expr.kind === "alias") return `Expr::Alias(${anyTokenRust(expr.isTheme, expr.target)})`;
+    if (expr.kind === "gradient") {
+      return `Expr::Gradient { angle_deg: ${rustFloat(expr.angleDeg)}, start: ${colorExprRust(expr.start)}, end: ${colorExprRust(expr.end)} }`;
+    }
+    if (expr.kind === "mix_color") return `Expr::Color(${colorExprRust(expr.ref)})`;
+    if (expr.kind === "dynamic_shadows") return `Expr::DynamicShadows(${expr.index})`;
+    throw new Error(`unexpected expr kind: ${expr.kind}`);
+  };
+  const emitTable = (constName, map) => {
+    const entries = [...map.entries()].map(([prop, expr]) => `(${anyTokenRust(knownThemeTokens.has(prop), prop)}, ${exprRust(expr)})`);
+    return `const ${constName}: &[(AnyToken, Expr)] = &[${entries.join(", ")}];`;
+  };
+  const mapsEqual = (a, b) => a.size === b.size && [...a].every(([k, v]) => JSON.stringify(v) === JSON.stringify(b.get(k)));
+
+  const tables = [];
+  const emitPairTables = (prefix, pair) => {
+    const upper = prefix.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+    if (mapsEqual(pair.light, pair.dark)) {
+      tables.push(emitTable(upper, pair.light));
+      return { shared: upper };
+    }
+    tables.push(emitTable(`${upper}_LIGHT`, pair.light));
+    tables.push(emitTable(`${upper}_DARK`, pair.dark));
+    return { light: `${upper}_LIGHT`, dark: `${upper}_DARK` };
+  };
+  const rootTableNames = emitPairTables("THEME_ROOT", rootAst);
+  const contrastTableNames = emitPairTables("CONTRAST_HIGH", contrastAst);
+  const designTableNames = new Map(designIds.map(id => [id, emitPairTables(`DESIGN_${id}`, designAst.get(id))]));
+  const paletteTableNames = new Map(paletteIds.map(id => [id, emitPairTables(`PALETTE_${id}`, paletteAst.get(id))]));
+
+  const allColorExprText = [
+    ...tables,
+    ...mixSpecs.map(s => `${colorExprRust(s.a)} ${colorExprRust(s.b)}`),
+  ].join("\n");
+  const hasColorRgba = allColorExprText.includes("ColorExpr::Rgba(");
+  const hasColorToken = allColorExprText.includes("ColorExpr::Token(");
+  const hasColorTheme = allColorExprText.includes("ColorExpr::Theme(");
+  const hasColorMix = mixSpecs.length > 0;
+  const needsExprGradient = tables.some(t => t.includes("Expr::Gradient"));
+  const needsExprColor = tables.some(t => t.includes("Expr::Color("));
+  const needsColorExpr = needsExprGradient || needsExprColor;
+  const rootSchemeParam = rootTableNames.shared ? "_scheme" : "scheme";
+  const contrastSchemeParam = contrastTableNames.shared ? "_scheme" : "scheme";
+  const designSchemeParam = [...designTableNames.values()].every(n => n.shared) ? "_scheme" : "scheme";
+  const paletteSchemeParam = [...paletteTableNames.values()].every(n => n.shared) ? "_scheme" : "scheme";
+
+  return `// Generated by cargo xtask sync-upstream. Do not edit.
+use crate::value::{BorderStyle, Length, LinearGradient, Rgba, Shadow, Value};
+use crate::{Scheme, Token};
+
+/// Contrast mode for resolving upstream theme overrides.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Contrast {
+    /// Standard contrast.
+    #[default]
+    Standard,
+    /// High-contrast overrides from \`prefers-contrast: more\` / high-contrast theme rules.
+    High,
+}
+
+impl Contrast {
+    /// Every contrast mode, standard first.
+    pub const ALL: &'static [Self] = &[Self::Standard, Self::High];
+
+    /// The upstream setting name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::High => "high",
+        }
+    }
+}
+
+/// A stock visual preset: geometry, elevation, surface treatment, and type.
+///
+/// A design carries no colors of its own. Colors come from a [\`Palette\`], and each design
+/// names the palette upstream pairs it with ([\`Design::palette\`]), which \`FutureCss\` applies
+/// unless a palette is chosen explicitly.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Design {
+${themePresets.map(p => `    /// ${p.name}: ${p.description}\n${p.id === defaultDesign.id ? "    #[default]\n" : ""}    ${variantName(p.id)},`).join("\n")}
+}
+
+impl Design {
+    /// Every stock design at this pin, in upstream's catalog order.
+    pub const ALL: &'static [Self] = &[${designVariants.map(v => `Self::${v}`).join(", ")}];
+
+    /// The \`data-fc-design\` value.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+${themePresets.map(p => `            Self::${variantName(p.id)} => ${q(p.id)},`).join("\n")}
+        }
+    }
+
+    /// Upstream's display name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+${themePresets.map(p => `            Self::${variantName(p.id)} => ${q(p.name)},`).join("\n")}
+        }
+    }
+
+    /// Upstream's one-line description.
+    #[must_use]
+    pub const fn description(self) -> &'static str {
+        match self {
+${themePresets.map(p => `            Self::${variantName(p.id)} => ${q(p.description)},`).join("\n")}
+        }
+    }
+
+    /// The palette upstream pairs with this design.
+    #[must_use]
+    #[allow(clippy::match_same_arms)]
+    pub const fn palette(self) -> Palette {
+        match self {
+${themePresets.map(p => `            Self::${variantName(p.id)} => Palette::${variantName(p.palette)},`).join("\n")}
+        }
+    }
+
+    /// Parse a \`data-fc-design\` value.
+    #[must_use]
+    pub fn from_attribute(value: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|design| design.as_str() == value)
+    }
+}
+
+/// A stock color palette: every semantic color role, in light and dark.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Palette {
+${themePalettes.map(p => `    /// ${p.name}.\n${p.id === defaultPalette.id ? "    #[default]\n" : ""}    ${variantName(p.id)},`).join("\n")}
+}
+
+impl Palette {
+    /// Every stock palette at this pin, in upstream's catalog order.
+    pub const ALL: &'static [Self] = &[${paletteVariants.map(v => `Self::${v}`).join(", ")}];
+
+    /// The \`data-fc-palette\` value.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+${themePalettes.map(p => `            Self::${variantName(p.id)} => ${q(p.id)},`).join("\n")}
+        }
+    }
+
+    /// Upstream's display name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+${themePalettes.map(p => `            Self::${variantName(p.id)} => ${q(p.name)},`).join("\n")}
+        }
+    }
+
+    /// Parse a \`data-fc-palette\` value.
+    #[must_use]
+    pub fn from_attribute(value: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|palette| palette.as_str() == value)
+    }
+}
+
+/// Custom properties declared in upstream's theme stylesheet outside base \`tokens.json\`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[repr(usize)]
+pub enum ThemeToken {
+${themeNames.map(name => `    /// CSS theme token \`${name}\`.\n    ${variantName(name)},`).join("\n")}
+}
+
+struct ThemeTokenData {
+    name: &'static str,
+    variable: &'static str,
+}
+
+const THEME_TOKEN_DATA: &[ThemeTokenData] = &[
+${themeNames.map(name => `    ThemeTokenData { name: ${q(name)}, variable: ${q(`var(${name})`)} },`).join("\n")}
+];
+
+impl ThemeToken {
+    /// All theme-only tokens, in stable name order.
+    pub const ALL: &'static [Self] = &[${themeVariants.map(v => `Self::${v}`).join(", ")}];
+
+    /// The CSS custom property name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        THEME_TOKEN_DATA.get(self as usize).map_or("", |data| data.name)
+    }
+
+    /// A CSS custom property reference.
+    #[must_use]
+    pub fn css_var(self) -> &'static str {
+        THEME_TOKEN_DATA.get(self as usize).map_or("", |data| data.variable)
+    }
+
+    /// Resolve this theme token in the given design, palette, scheme, and contrast mode.
+    #[must_use]
+    pub fn resolve(
+        self,
+        design: Design,
+        palette: Palette,
+        scheme: Scheme,
+        contrast: Contrast,
+    ) -> Option<Value> {
+        resolve_any(AnyToken::Theme(self), design, palette, scheme, contrast)
+    }
+}
+
+impl Token {
+    /// Resolve this token in the given design, palette, scheme, and contrast mode.
+    ///
+    /// Applies overrides in CSS cascade order (\`Contrast\` -> \`Palette\` -> \`Design\` ->
+    /// base \`tokens.json\`) and follows aliases through the same cascade.
+    #[must_use]
+    pub fn resolve_in(
+        self,
+        design: Design,
+        palette: Palette,
+        scheme: Scheme,
+        contrast: Contrast,
+    ) -> Value {
+        resolve_any(AnyToken::Base(self), design, palette, scheme, contrast)
+            .unwrap_or_else(|| self.resolve(scheme))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AnyToken {
+    Base(Token),
+    Theme(ThemeToken),
+}
+
+${needsColorExpr ? `#[derive(Clone, Copy)]
+enum ColorExpr {
+${hasColorRgba ? "    Rgba(Rgba),\n" : ""}${hasColorToken ? "    Token(Token),\n" : ""}${hasColorTheme ? "    Theme(ThemeToken),\n" : ""}${hasColorMix ? "    Mix(usize),\n" : ""}}
+
+${hasColorMix ? `#[derive(Clone, Copy)]
+struct MixSpec {
+    linear: bool,
+    a: ColorExpr,
+    weight_a: f32,
+    b: ColorExpr,
+    weight_b: f32,
+    alpha_scale: f32,
+}
+
+const MIXES: &[MixSpec] = &[
+${mixSpecs.map(s => `    MixSpec { linear: ${s.linear}, a: ${colorExprRust(s.a)}, weight_a: ${rustFloat(s.weightA)}, b: ${colorExprRust(s.b)}, weight_b: ${rustFloat(s.weightB)}, alpha_scale: ${rustFloat(s.alphaScale)} },`).join("\n")}
+];` : ""}` : ""}
+
+#[derive(Clone, Copy)]
+enum Expr {
+    Value(Value),
+    Alias(AnyToken),
+    ${needsExprGradient ? `Gradient {
+        angle_deg: f32,
+        start: ColorExpr,
+        end: ColorExpr,
+    },` : ""}
+    ${needsExprColor ? "Color(ColorExpr)," : ""}
+    DynamicShadows(usize),
+}
+
+${shadowSlices.map((list, idx) => `const SHADOW_SLICE_${idx}: &[Shadow] = &[${list.join(", ")}];`).join("\n")}
+
+${tables.join("\n")}
+
+fn root_table(${rootSchemeParam}: Scheme) -> &'static [(AnyToken, Expr)] {
+    ${rootTableNames.shared ? rootTableNames.shared : `match scheme { Scheme::Light => ${rootTableNames.light}, Scheme::Dark => ${rootTableNames.dark} }`}
+}
+
+fn contrast_table(${contrastSchemeParam}: Scheme) -> &'static [(AnyToken, Expr)] {
+    ${contrastTableNames.shared ? contrastTableNames.shared : `match scheme { Scheme::Light => ${contrastTableNames.light}, Scheme::Dark => ${contrastTableNames.dark} }`}
+}
+
+fn design_table(design: Design, ${designSchemeParam}: Scheme) -> &'static [(AnyToken, Expr)] {
+    match design {
+${designIds.map(id => {
+  const names = designTableNames.get(id);
+  const rhs = names.shared ? names.shared : `match scheme { Scheme::Light => ${names.light}, Scheme::Dark => ${names.dark} }`;
+  return `        Design::${variantName(id)} => ${rhs},`;
+}).join("\n")}
+    }
+}
+
+fn palette_table(palette: Palette, ${paletteSchemeParam}: Scheme) -> &'static [(AnyToken, Expr)] {
+    match palette {
+${paletteIds.map(id => {
+  const names = paletteTableNames.get(id);
+  const rhs = names.shared ? names.shared : `match scheme { Scheme::Light => ${names.light}, Scheme::Dark => ${names.dark} }`;
+  return `        Palette::${variantName(id)} => ${rhs},`;
+}).join("\n")}
+    }
+}
+
+fn find_expr(table: &[(AnyToken, Expr)], key: AnyToken) -> Option<Expr> {
+    table.iter().find(|(token, _)| *token == key).map(|(_, expr)| *expr)
+}
+
+fn lookup_expr(
+    key: AnyToken,
+    design: Design,
+    palette: Palette,
+    scheme: Scheme,
+    contrast: Contrast,
+) -> Option<Expr> {
+    if contrast == Contrast::High {
+        if let Some(expr) = find_expr(contrast_table(scheme), key) {
+            return Some(expr);
+        }
+    }
+    if let Some(expr) = find_expr(palette_table(palette, scheme), key) {
+        return Some(expr);
+    }
+    if let Some(expr) = find_expr(design_table(design, scheme), key) {
+        return Some(expr);
+    }
+    match key {
+        AnyToken::Base(token) => Some(match token.typed(scheme) {
+            Value::Alias(next) => Expr::Alias(AnyToken::Base(next)),
+            other => Expr::Value(other),
+        }),
+        AnyToken::Theme(_) => find_expr(root_table(scheme), key),
+    }
+}
+
+fn resolve_any(
+    mut key: AnyToken,
+    design: Design,
+    palette: Palette,
+    scheme: Scheme,
+    contrast: Contrast,
+) -> Option<Value> {
+    let max_hops = Token::ALL.len() + ThemeToken::ALL.len();
+    for _ in 0..max_hops {
+        let expr = lookup_expr(key, design, palette, scheme, contrast)?;
+        match expr {
+            Expr::Value(value) => return Some(value),
+            Expr::Alias(next) => key = next,
+            ${needsExprGradient ? `Expr::Gradient {
+                angle_deg,
+                start,
+                end,
+            } => {
+                return Some(Value::Gradient(LinearGradient {
+                    angle_deg,
+                    start: eval_color(start, design, palette, scheme, contrast, 0),
+                    end: eval_color(end, design, palette, scheme, contrast, 0),
+                }));
+            }` : ""}
+            ${needsExprColor ? `Expr::Color(color) => {
+                return Some(Value::Color(eval_color(color, design, palette, scheme, contrast, 0)));
+            }` : ""}
+            Expr::DynamicShadows(id) => {
+                return Some(Value::Shadows(resolve_dynamic_shadows(
+                    id, design, palette, scheme, contrast,
+                )));
+            }
+        }
+    }
+    match key {
+        AnyToken::Base(token) => Some(Value::Alias(token)),
+        AnyToken::Theme(_) => None,
+    }
+}
+
+${hasColorMix ? `fn srgb_to_linear(channel: u8) -> f32 {
+    let s = f32::from(channel) / 255.0;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(linear: f32) -> f32 {
+    let c = linear.clamp(0.0, 1.0);
+    if c <= 0.003_130_8 {
+        12.92 * c
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to [0.0, 1.0] and scaled by 255.0 before rounding"
+)]
+fn to_channel(unit: f32) -> u8 {
+    (unit.clamp(0.0, 1.0) * 255.0).round() as u8
+}` : ""}
+
+${needsColorExpr ? `fn eval_color(
+    color: ColorExpr,
+    design: Design,
+    palette: Palette,
+    scheme: Scheme,
+    contrast: Contrast,
+    ${hasColorMix ? "depth" : "_depth"}: usize,
+) -> Rgba {
+    ${hasColorMix ? `if depth >= 8 {
+        return Rgba { r: 0, g: 0, b: 0, a: 0.0 };
+    }` : ""}
+    match color {
+${hasColorRgba ? "        ColorExpr::Rgba(rgba) => rgba,\n" : ""}${hasColorToken ? `        ColorExpr::Token(token) => match token.resolve_in(design, palette, scheme, contrast) {
+            Value::Color(rgba) => rgba,
+            _ => Rgba { r: 0, g: 0, b: 0, a: 0.0 },
+        },\n` : ""}${hasColorTheme ? `        ColorExpr::Theme(token) => match token.resolve(design, palette, scheme, contrast) {
+            Some(Value::Color(rgba)) => rgba,
+            _ => Rgba { r: 0, g: 0, b: 0, a: 0.0 },
+        },\n` : ""}${hasColorMix ? `        ColorExpr::Mix(idx) => {
+            let Some(spec) = MIXES.get(idx) else {
+                return Rgba { r: 0, g: 0, b: 0, a: 0.0 };
+            };
+            let ca = eval_color(spec.a, design, palette, scheme, contrast, depth + 1);
+            let cb = eval_color(spec.b, design, palette, scheme, contrast, depth + 1);
+            let aa = ca.a.clamp(0.0, 1.0);
+            let ab = cb.a.clamp(0.0, 1.0);
+            let alpha_interp = aa * spec.weight_a + ab * spec.weight_b;
+            if alpha_interp <= 0.0 {
+                return Rgba { r: 0, g: 0, b: 0, a: 0.0 };
+            }
+            let mix_channel = |xa: u8, xb: u8| -> u8 {
+                let fa = if spec.linear { srgb_to_linear(xa) } else { f32::from(xa) / 255.0 };
+                let fb = if spec.linear { srgb_to_linear(xb) } else { f32::from(xb) / 255.0 };
+                let interp = (fa * aa * spec.weight_a + fb * ab * spec.weight_b) / alpha_interp;
+                let unit = if spec.linear { linear_to_srgb(interp) } else { interp };
+                to_channel(unit)
+            };
+            Rgba {
+                r: mix_channel(ca.r, cb.r),
+                g: mix_channel(ca.g, cb.g),
+                b: mix_channel(ca.b, cb.b),
+                a: (alpha_interp * spec.alpha_scale).clamp(0.0, 1.0),
+            }
+        }` : ""}
+    }
+}` : ""}
+
+${dynamicShadows.length > 0 ? `fn color_key(value: Value) -> (u8, u8, u8, u32) {
+    match value {
+        Value::Color(c) => (c.r, c.g, c.b, c.a.to_bits()),
+        _ => (0, 0, 0, 0),
+    }
+}
+
+${dynamicShadows.some(s => s.deps.some(d => d.kind === "length")) ? `fn length_key(value: Value) -> (u8, u32) {
+    match value {
+        Value::Length(Length::Rem(v)) => (1, v.to_bits()),
+        Value::Length(Length::Px(v)) => (2, v.to_bits()),
+        Value::Length(Length::Em(v)) => (3, v.to_bits()),
+        Value::Length(Length::Ch(v)) => (4, v.to_bits()),
+        Value::Number(v) => (5, v.to_bits()),
+        _ => (0, 0),
+    }
+}` : ""}
+
+${dynamicShadows.map((spec, g) => {
+  const depExprs = spec.deps.map(dep => {
+    const valExpr = dep.isTheme
+      ? `ThemeToken::${variantName(dep.name)}.resolve(design, palette, scheme, contrast).unwrap_or(Value::None)`
+      : `Token::${variantName(dep.name)}.resolve_in(design, palette, scheme, contrast)`;
+    return dep.kind === "color" ? `color_key(${valExpr})` : `length_key(${valExpr})`;
+  });
+  const scrutinee = depExprs.length === 1 ? depExprs[0] : `(${depExprs.join(", ")})`;
+  const arms = [...shadowGroupArms[g].entries()].map(([pat, sliceIdx]) => `        ${pat} => SHADOW_SLICE_${sliceIdx},`).join("\n");
+  return `fn shadow_group_${g}(design: Design, palette: Palette, scheme: Scheme, contrast: Contrast) -> &'static [Shadow] {
+    match ${scrutinee} {
+${arms}
+        _ => &[],
+    }
+}`;
+}).join("\n\n")}` : ""}
+
+fn resolve_dynamic_shadows(
+    id: usize,
+    design: Design,
+    palette: Palette,
+    scheme: Scheme,
+    contrast: Contrast,
+) -> &'static [Shadow] {
+    match id {
+${dynamicShadows.map((_, g) => `        ${g} => shadow_group_${g}(design, palette, scheme, contrast),`).join("\n")}
+        _ => &[],
+    }
+}
+`;
+}
+
 function generateIcons(set) {
   const entries = Object.entries(set.icons);
   const variant = name => name.split("-").map(s => s[0].toUpperCase() + s.slice(1)).join("");
@@ -158,19 +1105,21 @@ export function sync(check = false) {
   const version = JSON.parse(readFileSync(join(cache, "package.json"))).version;
   if (version !== pin.version) throw new Error(`css-version must be ${version}`);
   const expected = new Map();
-  const manifestPath = "crates/fc-dioxus/Cargo.toml";
-  const manifestText = readFileSync(join(root, manifestPath), "utf8");
   const modelBlock = /# BEGIN generated upstream models\n[\s\S]*?# END generated upstream models/;
   // crates.io rejects git dependencies, so each model also names the version upstream
   // publishes from this commit: cargo builds from the pinned git source here and
   // writes only the version into the published manifest.
   const crateVersion = /^\[workspace\.package\]\n(?:[^[].*\n)*?version = "([^"\n]+)"$/m.exec(readFileSync(join(cache, "Cargo.toml"), "utf8"))?.[1];
   if (!crateVersion) throw new Error("upstream workspace.package.version is missing");
-  if (!modelBlock.test(manifestText)) throw new Error("model dependency generation markers are missing");
-  expected.set(manifestPath, Buffer.from(manifestText.replace(modelBlock,
+  const generatedModels =
     "# BEGIN generated upstream models\n# Generated by cargo xtask sync-upstream; change upstream.toml instead.\n" +
     models.map(name => `${name} = { git = "${pin.repo}", rev = "${pin.rev}", version = "${crateVersion}", default-features = false }`).join("\n") +
-    "\n# END generated upstream models")));
+    "\n# END generated upstream models";
+  for (const manifestPath of ["crates/fc-dioxus/Cargo.toml", "crates/future-css-gpui/Cargo.toml"]) {
+    const manifestText = readFileSync(join(root, manifestPath), "utf8");
+    if (!modelBlock.test(manifestText)) throw new Error(`${manifestPath}: model dependency generation markers are missing`);
+    expected.set(manifestPath, Buffer.from(manifestText.replace(modelBlock, generatedModels)));
+  }
   for (const path of files(join(cache, "dist")).filter(p => p.endsWith(".css"))) {
     expected.set(`crates/fc-dioxus/assets/${relative(join(cache, "dist"), path)}`, readFileSync(path));
   }
@@ -184,11 +1133,18 @@ export function sync(check = false) {
     const code = stripTypeScriptTypes(source, { mode: "strip" }).replace(/(from\s+"\.\/[a-z-]+)\.ts"/g, '$1.js"');
     expected.set(`crates/fc-dioxus/assets/js/${name}.js`, Buffer.from(code));
   }
-  const tokenCode = generateTokens(JSON.parse(expected.get("upstream/tokens.json")));
+  const tokensJson = JSON.parse(expected.get("upstream/tokens.json"));
+  const tokenCode = generateTokens(tokensJson);
   const formattedTokens = execFileSync("rustfmt", ["--edition", "2021", "--emit", "stdout"], { input: tokenCode });
   expected.set("crates/fc-tokens/src/generated.rs", formattedTokens);
+  const themeCode = generateThemes(
+    tokensJson,
+    expected.get("crates/fc-dioxus/assets/themes.css").toString("utf8"),
+    expected.get("upstream/theme-presets.ts").toString("utf8"),
+  );
+  expected.set("crates/fc-tokens/src/themes.rs", execFileSync("rustfmt", ["--edition", "2021", "--emit", "stdout"], { input: themeCode }));
   const iconCode = generateIcons(JSON.parse(expected.get("upstream/icons.json")));
-  expected.set("crates/fc-dioxus/src/core/icons.rs", execFileSync("rustfmt", ["--edition", "2021", "--emit", "stdout"], { input: iconCode }));
+  expected.set("crates/fc-tokens/src/icons.rs", execFileSync("rustfmt", ["--edition", "2021", "--emit", "stdout"], { input: iconCode }));
   const cssPaths = [...expected.keys()].filter(p => p.endsWith(".css"));
   // Upstream writes non-ASCII glyphs as CSS escapes ("\\2713") so its files decode
   // the same under any charset. dx's minifier turns those escapes back into raw

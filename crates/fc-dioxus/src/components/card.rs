@@ -132,15 +132,19 @@ pub fn CardTitle(
         ClassList::new(&BEM.element("title")).extend(class.as_deref()),
         &[],
     );
-    rsx! { {stylesheet()} match level {
+    #[allow(clippy::match_same_arms)]
+    let content = match level {
         Some(HeadingLevel::H1) => rsx! { h1 { ..attributes, {children} } },
         Some(HeadingLevel::H2) => rsx! { h2 { ..attributes, {children} } },
         Some(HeadingLevel::H3) => rsx! { h3 { ..attributes, {children} } },
         Some(HeadingLevel::H4) => rsx! { h4 { ..attributes, {children} } },
         Some(HeadingLevel::H5) => rsx! { h5 { ..attributes, {children} } },
         Some(HeadingLevel::H6) => rsx! { h6 { ..attributes, {children} } },
+        // `HeadingLevel` is `#[non_exhaustive]` in `fc-spec`; fall back to its default (`H3`).
+        Some(_) => rsx! { h3 { ..attributes, {children} } },
         None => rsx! { span { ..attributes, {children} } },
-    } }
+    };
+    rsx! { {stylesheet()} {content} }
 }
 /// Secondary description, with an inline mode for selectable label cards.
 #[component]
