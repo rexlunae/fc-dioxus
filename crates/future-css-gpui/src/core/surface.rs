@@ -199,11 +199,16 @@ fn ensure_surface_stack(cx: &mut App) -> Rc<RefCell<Vec<SurfaceContext>>> {
     handle
 }
 
-struct SurfacePopGuard(Rc<RefCell<Vec<SurfaceContext>>>);
+struct SurfacePopGuard {
+    stack: Rc<RefCell<Vec<SurfaceContext>>>,
+    pushed: bool,
+}
 
 impl Drop for SurfacePopGuard {
     fn drop(&mut self) {
-        if let Ok(mut stack) = self.0.try_borrow_mut() {
+        if self.pushed
+            && let Ok(mut stack) = self.stack.try_borrow_mut()
+        {
             stack.pop();
         }
     }
@@ -238,10 +243,13 @@ impl SurfaceScope {
 
     fn push_guard(&self, cx: &mut App) -> SurfacePopGuard {
         let stack = ensure_surface_stack(cx);
-        if let Ok(mut entries) = stack.try_borrow_mut() {
+        let pushed = if let Ok(mut entries) = stack.try_borrow_mut() {
             entries.push(self.context);
-        }
-        SurfacePopGuard(stack)
+            true
+        } else {
+            false
+        };
+        SurfacePopGuard { stack, pushed }
     }
 }
 

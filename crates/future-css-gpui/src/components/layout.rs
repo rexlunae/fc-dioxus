@@ -161,11 +161,10 @@ impl RenderOnce for Stack {
         }
         el.style().refine(&self.refinement);
         el = el.children(self.children);
-        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            SurfaceScope::new(context, el.id(id)).into_any_element()
+            el.id(id).into_any_element()
         } else {
-            SurfaceScope::new(context, el).into_any_element()
+            el.into_any_element()
         }
     }
 }
@@ -362,11 +361,10 @@ impl RenderOnce for Cluster {
         }
         el.style().refine(&self.refinement);
         el = el.children(self.children);
-        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            SurfaceScope::new(context, el.id(id)).into_any_element()
+            el.id(id).into_any_element()
         } else {
-            SurfaceScope::new(context, el).into_any_element()
+            el.into_any_element()
         }
     }
 }
@@ -467,11 +465,10 @@ impl RenderOnce for Inline {
         el = self.align.apply(el);
         el.style().refine(&self.refinement);
         el = el.children(self.children);
-        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            SurfaceScope::new(context, el.id(id)).into_any_element()
+            el.id(id).into_any_element()
         } else {
-            SurfaceScope::new(context, el).into_any_element()
+            el.into_any_element()
         }
     }
 }
@@ -886,11 +883,10 @@ impl RenderOnce for Container {
         }
         el.style().refine(&self.refinement);
         el = el.children(self.children);
-        let context = SurfaceContext::default_for(theme);
         if let Some(id) = self.id {
-            SurfaceScope::new(context, el.id(id)).into_any_element()
+            el.id(id).into_any_element()
         } else {
-            SurfaceScope::new(context, el).into_any_element()
+            el.into_any_element()
         }
     }
 }

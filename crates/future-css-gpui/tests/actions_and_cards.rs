@@ -9,6 +9,7 @@ use future_css_gpui::{
         button::{Button, ButtonSize, ButtonVariant, IconButton},
         card::{Card, CardSurface},
         description_list::{DescriptionItem, DescriptionList},
+        layout::{Cluster, Container, Inline, Stack},
         typography::{Heading, Text, TextTone},
     },
     testing::{A11yNode, a11y_snapshot, resolved_text_color},
@@ -861,36 +862,37 @@ impl Render for FeatureCardContrastFixture {
                         "Featured plan",
                     ))
                     .body(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(Text::new("Feature body").id("feat-body-text"))
-                            .child(
-                                Text::new("Feature muted")
-                                    .id("feat-muted-text")
-                                    .tone(TextTone::Muted),
-                            )
-                            .child(Text::new("Feature underlined").underline(true))
-                            .child(
-                                DescriptionList::new("feat-dl")
-                                    .item(DescriptionItem::new("Tier", "Pro")),
-                            )
-                            .child(
-                                Card::new("nested-default-card")
-                                    .surface(CardSurface::Default)
-                                    .body(
-                                        Text::new("Nested default body").id("nested-default-text"),
-                                    )
-                                    .footer(
-                                        Button::new("nested-default-ghost", "Reset")
-                                            .variant(ButtonVariant::Ghost),
+                        Container::new().child(
+                            Stack::new()
+                                .child(Text::new("Feature body").id("feat-body-text"))
+                                .child(
+                                    Inline::new().child(
+                                        Text::new("Feature muted")
+                                            .id("feat-muted-text")
+                                            .tone(TextTone::Muted),
                                     ),
-                            ),
+                                )
+                                .child(Text::new("Feature underlined").underline(true))
+                                .child(
+                                    DescriptionList::new("feat-dl")
+                                        .item(DescriptionItem::new("Tier", "Pro")),
+                                )
+                                .child(
+                                    Card::new("nested-default-card")
+                                        .surface(CardSurface::Default)
+                                        .body(
+                                            Text::new("Nested default body")
+                                                .id("nested-default-text"),
+                                        )
+                                        .footer(
+                                            Button::new("nested-default-ghost", "Reset")
+                                                .variant(ButtonVariant::Ghost),
+                                        ),
+                                ),
+                        ),
                     )
                     .footer(
-                        div()
-                            .flex()
-                            .flex_row()
+                        Cluster::new()
                             .child(
                                 Button::new("feat-ghost", "Learn more")
                                     .variant(ButtonVariant::Ghost),
