@@ -5,7 +5,7 @@ use crate::{
     components::icon::IconSize,
     core::{
         icons::icon_svg_colored,
-        keys::{activation_button, attach_tab_focus},
+        keys::{activation_button, attach_horizontal_scroll, attach_tab_focus},
         styling::{
             CODE_COPY_HOVER_MIX, INLINE_CODE_FONT_SIZE_EM, INLINE_CODE_PAD_INLINE_EM,
             focus_ring_shadows, line_height, mix, pad_block, pad_inline, row_direction,
@@ -15,8 +15,8 @@ use crate::{
 };
 use gpui::{
     App, ClickEvent, ClipboardItem, ElementId, FocusHandle, FontStyle, HighlightStyle, IntoElement,
-    Refineable, RenderOnce, Role, SharedString, Stateful, StyleRefinement, Styled, StyledText,
-    Window, div, prelude::*,
+    Refineable, RenderOnce, Role, ScrollHandle, SharedString, Stateful, StyleRefinement, Styled,
+    StyledText, Window, div, prelude::*,
 };
 use std::ops::Range;
 
@@ -283,6 +283,7 @@ pub struct CodeBlock {
     accessible_label: Option<AccessibleName>,
     copy_label: Option<AccessibleName>,
     copy_focus_handle: Option<FocusHandle>,
+    scroll_handle: Option<ScrollHandle>,
     refinement: StyleRefinement,
 }
 
@@ -300,6 +301,7 @@ impl CodeBlock {
             accessible_label: None,
             copy_label: None,
             copy_focus_handle: None,
+            scroll_handle: None,
             refinement: StyleRefinement::default(),
         }
     }
@@ -353,6 +355,14 @@ impl CodeBlock {
     #[must_use]
     pub fn copy_focus_handle(mut self, handle: FocusHandle) -> Self {
         self.copy_focus_handle = Some(handle);
+        self
+    }
+
+    /// Tracks an explicit [`ScrollHandle`] on the source region when
+    /// [`CodeBlock::scroll`] is enabled.
+    #[must_use]
+    pub fn scroll_handle(mut self, handle: ScrollHandle) -> Self {
+        self.scroll_handle = Some(handle);
         self
     }
 
@@ -566,12 +576,19 @@ fn build_gutter(id: &ElementId, line_count: usize, theme: Theme) -> Stateful<gpu
         .debug_selector(move || gutter_debug.to_string())
 }
 
+enum SourceScroll {
+    Wrap,
+    Scroll(Option<ScrollHandle>),
+}
+
 fn build_source_element(
     id: &ElementId,
     code: SharedString,
     runs: Vec<(Range<usize>, HighlightStyle)>,
-    scroll: bool,
+    scroll: SourceScroll,
     theme: Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Stateful<gpui::Div> {
     let zero = zero_length(theme);
     let source_id: ElementId = (id.clone(), "source").into();
@@ -603,30 +620,37 @@ fn build_source_element(
     if let Some(lh) = line_height(theme, Token::LineHeightSnug) {
         source_el = source_el.line_height(lh);
     }
-    if scroll {
-        source_el = source_el.whitespace_nowrap();
+    let is_scroll = matches!(scroll, SourceScroll::Scroll(_));
+    if is_scroll {
+        source_el = source_el.flex().flex_row().whitespace_nowrap();
     }
 
     let mut stateful_source = source_el
-        .id(source_id)
+        .id(source_id.clone())
         .debug_selector(move || source_debug.to_string())
         .role(Role::Code)
         .aria_label(code_a11y);
-    if scroll {
-        let focus_ring = focus_ring_shadows(theme);
-        stateful_source = stateful_source
-            .overflow_x_scroll()
-            .overflow_y_hidden()
-            .focusable()
-            .tab_stop(true)
-            .focus_visible(move |s| s.shadow(focus_ring));
+    if let SourceScroll::Scroll(scroll_handle) = scroll {
+        stateful_source = attach_horizontal_scroll(
+            &source_id,
+            stateful_source.overflow_x_scroll().overflow_y_hidden(),
+            scroll_handle,
+            None,
+            theme,
+            window,
+            cx,
+        );
     }
 
-    stateful_source.child(styled_code)
+    if is_scroll {
+        stateful_source.child(div().flex_shrink_0().child(styled_code))
+    } else {
+        stateful_source.child(styled_code)
+    }
 }
 
 impl RenderOnce for CodeBlock {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let zero = zero_length(theme);
         let runs = self
@@ -675,12 +699,13 @@ impl RenderOnce for CodeBlock {
             let line_count = self.code.split('\n').count().max(1);
             body = body.child(build_gutter(&self.id, line_count, theme));
         }
+        let scroll = if self.scroll {
+            SourceScroll::Scroll(self.scroll_handle)
+        } else {
+            SourceScroll::Wrap
+        };
         body = body.child(build_source_element(
-            &self.id,
-            self.code,
-            runs,
-            self.scroll,
-            theme,
+            &self.id, self.code, runs, scroll, theme, window, cx,
         ));
 
         shell = shell.child(body);
@@ -706,34 +731,66 @@ impl RenderOnce for CodeBlock {
 mod tests {
     use super::*;
     use crate::Scheme;
+    use gpui::{Context, Render, TestAppContext};
 
-    #[test]
-    fn code_block_scroll_sets_horizontal_scroll_overflow_and_nowrap() {
-        let theme = Theme::new(Scheme::Light);
-        let id = ElementId::from("unit-cb");
+    struct SourceStyleProbe {
+        scroll: bool,
+        captured_overflow_x: std::rc::Rc<std::cell::Cell<Option<gpui::Overflow>>>,
+        captured_overflow_y: std::rc::Rc<std::cell::Cell<Option<gpui::Overflow>>>,
+        captured_white_space: std::rc::Rc<std::cell::Cell<Option<gpui::WhiteSpace>>>,
+    }
 
-        let mut wrapped = build_source_element(
-            &id,
-            SharedString::from("let x = 1;"),
-            Vec::new(),
-            false,
-            theme,
-        );
-        assert_eq!(wrapped.style().overflow.x, None);
-        assert_eq!(wrapped.style().text.white_space, None);
+    impl Render for SourceStyleProbe {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::new(Scheme::Light);
+            let id = ElementId::from("unit-cb");
+            let scroll = if self.scroll {
+                SourceScroll::Scroll(None)
+            } else {
+                SourceScroll::Wrap
+            };
+            let mut el = build_source_element(
+                &id,
+                SharedString::from("let x = 1;"),
+                Vec::new(),
+                scroll,
+                theme,
+                window,
+                cx,
+            );
+            self.captured_overflow_x.set(el.style().overflow.x);
+            self.captured_overflow_y.set(el.style().overflow.y);
+            self.captured_white_space.set(el.style().text.white_space);
+            el
+        }
+    }
 
-        let mut scrolled = build_source_element(
-            &id,
-            SharedString::from("let x = 1;"),
-            Vec::new(),
-            true,
-            theme,
-        );
-        assert_eq!(scrolled.style().overflow.x, Some(gpui::Overflow::Scroll));
-        assert_eq!(scrolled.style().overflow.y, Some(gpui::Overflow::Hidden));
-        assert_eq!(
-            scrolled.style().text.white_space,
-            Some(gpui::WhiteSpace::Nowrap)
-        );
+    #[gpui::test]
+    fn code_block_scroll_sets_horizontal_scroll_overflow_and_nowrap(cx: &mut TestAppContext) {
+        let wrap_x = std::rc::Rc::new(std::cell::Cell::new(None));
+        let wrap_ws = std::rc::Rc::new(std::cell::Cell::new(None));
+        let (_v1, wrapped_view) = cx.add_window_view(|_, _| SourceStyleProbe {
+            scroll: false,
+            captured_overflow_x: std::rc::Rc::clone(&wrap_x),
+            captured_overflow_y: std::rc::Rc::new(std::cell::Cell::new(None)),
+            captured_white_space: std::rc::Rc::clone(&wrap_ws),
+        });
+        wrapped_view.run_until_parked();
+        assert_eq!(wrap_x.get(), None);
+        assert_eq!(wrap_ws.get(), None);
+
+        let scrolled_x = std::rc::Rc::new(std::cell::Cell::new(None));
+        let scrolled_y = std::rc::Rc::new(std::cell::Cell::new(None));
+        let scrolled_ws = std::rc::Rc::new(std::cell::Cell::new(None));
+        let (_v2, scrolled_view) = cx.add_window_view(|_, _| SourceStyleProbe {
+            scroll: true,
+            captured_overflow_x: std::rc::Rc::clone(&scrolled_x),
+            captured_overflow_y: std::rc::Rc::clone(&scrolled_y),
+            captured_white_space: std::rc::Rc::clone(&scrolled_ws),
+        });
+        scrolled_view.run_until_parked();
+        assert_eq!(scrolled_x.get(), Some(gpui::Overflow::Scroll));
+        assert_eq!(scrolled_y.get(), Some(gpui::Overflow::Hidden));
+        assert_eq!(scrolled_ws.get(), Some(gpui::WhiteSpace::Nowrap));
     }
 }

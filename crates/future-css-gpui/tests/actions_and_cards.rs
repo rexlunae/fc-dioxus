@@ -12,7 +12,7 @@ use future_css_gpui::{
         layout::{Cluster, Container, Inline, Stack},
         typography::{Heading, Text, TextTone},
     },
-    testing::{A11yNode, a11y_snapshot, resolved_text_color},
+    testing::{A11yNode, a11y_snapshot, resolved_text_color, trigger_a11y_click},
 };
 use gpui::{
     Context, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
@@ -1377,4 +1377,130 @@ fn nested_interactive_cards_stop_propagation_and_disabled_card_blocks_parent_act
     view_cx.run_until_parked();
     assert_eq!(outer_clicks.get(), 1);
     assert_eq!(wrapper_clicks.get(), 0);
+}
+
+struct CenteredChildCardFixture {
+    card: Rc<Cell<usize>>,
+    child: Rc<Cell<usize>>,
+    disabled_card: Rc<Cell<usize>>,
+}
+
+impl Render for CenteredChildCardFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(card_label) = AccessibleName::try_from("Action card").ok() else {
+            return div().into_any_element();
+        };
+        let Some(disabled_label) = AccessibleName::try_from("Disabled action card").ok() else {
+            return div().into_any_element();
+        };
+        let card_clicks = Rc::clone(&self.card);
+        let child_clicks = Rc::clone(&self.child);
+        let disabled_card_clicks = Rc::clone(&self.disabled_card);
+
+        div()
+            .flex()
+            .flex_col()
+            .w(px(320.0))
+            .child(
+                Card::new("a11y-card")
+                    .surface(CardSurface::Interactive)
+                    .label(card_label)
+                    .h(px(160.0))
+                    .justify_center()
+                    .items_center()
+                    .on_click(move |_, _, _| card_clicks.set(card_clicks.get() + 1))
+                    .child(
+                        Button::new("a11y-center-btn", "Inner action")
+                            .on_click(move |_, _, _| child_clicks.set(child_clicks.get() + 1)),
+                    ),
+            )
+            .child(
+                Card::new("a11y-disabled-card")
+                    .surface(CardSurface::Interactive)
+                    .label(disabled_label)
+                    .disabled(true)
+                    .on_click(move |_, _, _| {
+                        disabled_card_clicks.set(disabled_card_clicks.get() + 1);
+                    }),
+            )
+            .child(
+                Card::new("a11y-noop-card")
+                    .surface(CardSurface::Interactive)
+                    .header("No handler"),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn interactive_card_a11y_click_routes_directly_without_hitting_centered_child(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let card_clicks = Rc::new(Cell::new(0_usize));
+    let child_clicks = Rc::new(Cell::new(0_usize));
+    let disabled_card_clicks = Rc::new(Cell::new(0_usize));
+
+    let (_view, view_cx) = cx.add_window_view(|_, _| CenteredChildCardFixture {
+        card: Rc::clone(&card_clicks),
+        child: Rc::clone(&child_clicks),
+        disabled_card: Rc::clone(&disabled_card_clicks),
+    });
+    let tree = a11y_snapshot(view_cx).unwrap_or_default();
+    let flat = flatten_nodes(&tree);
+
+    let card_bounds = view_cx.debug_bounds("a11y-card");
+    let child_bounds = view_cx.debug_bounds("a11y-center-btn");
+    assert!(card_bounds.is_some() && child_bounds.is_some());
+    let (Some(card_bounds), Some(child_bounds)) = (card_bounds, child_bounds) else {
+        return;
+    };
+    assert!(
+        child_bounds.contains(&card_bounds.center()),
+        "centered child ({child_bounds:?}) must cover card center ({:?})",
+        card_bounds.center()
+    );
+
+    // Clicking the card center activates only the child, demonstrating why GPUI's
+    // fallback center-point click would hit the wrong control.
+    view_cx.simulate_click(card_bounds.center(), Modifiers::none());
+    view_cx.run_until_parked();
+    assert_eq!(child_clicks.get(), 1);
+    assert_eq!(card_clicks.get(), 0);
+
+    // Triggering the card's registered Action::Click invokes ONLY the card.
+    let card_fired = view_cx.update(|window, cx| trigger_a11y_click(window, cx, "a11y-card"));
+    assert!(card_fired);
+    assert_eq!(card_clicks.get(), 1);
+    assert_eq!(child_clicks.get(), 1);
+
+    // Triggering the child's registered Action::Click invokes ONLY the child.
+    let child_fired =
+        view_cx.update(|window, cx| trigger_a11y_click(window, cx, "a11y-center-btn"));
+    assert!(child_fired);
+    assert_eq!(card_clicks.get(), 1);
+    assert_eq!(child_clicks.get(), 2);
+
+    // Disabled and handler-less interactive cards register no Action::Click listener.
+    let disabled_fired =
+        view_cx.update(|window, cx| trigger_a11y_click(window, cx, "a11y-disabled-card"));
+    let noop_fired = view_cx.update(|window, cx| trigger_a11y_click(window, cx, "a11y-noop-card"));
+    assert!(!disabled_fired);
+    assert!(!noop_fired);
+    assert_eq!(disabled_card_clicks.get(), 0);
+
+    let disabled_node = flat
+        .iter()
+        .find(|n| n.role == "Button" && n.name.as_deref() == Some("Disabled action card"));
+    assert!(disabled_node.is_some(), "missing disabled card in {tree:?}");
+    if let Some(node) = disabled_node {
+        let has_click_action = node
+            .properties
+            .iter()
+            .any(|p| p.starts_with("on_action=") && p.contains("Click"));
+        assert!(
+            !has_click_action,
+            "disabled interactive Card must not advertise AccessKit Click: {node:?}"
+        );
+    }
 }

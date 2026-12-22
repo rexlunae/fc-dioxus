@@ -106,7 +106,7 @@ impl Citation {
         format!("Source {}: {}", self.index, self.label)
     }
 
-    fn render_source_card(self, theme: Theme) -> impl IntoElement {
+    fn render_source_card(self, theme: Theme, window: &Window, cx: &mut App) -> impl IntoElement {
         let direction = theme.direction();
         let zero = zero_length(theme);
         let focus_ring = focus_ring_shadows(theme);
@@ -181,6 +181,7 @@ impl Citation {
 
         let link_id = self.id;
         let link_debug = link_id.clone();
+        let link_for_interaction = link_id.clone();
         let interactive = attach_citation_interaction(
             link.id(link_id)
                 .debug_selector(move || link_debug.to_string())
@@ -188,8 +189,11 @@ impl Citation {
                 .aria_label(a11y_label)
                 .hover(move |s| s.border_color(border_hover))
                 .focus_visible(move |s| s.shadow(focus_ring)),
+            &link_for_interaction,
             self.focus_handle.as_ref(),
             self.on_click,
+            window,
+            cx,
         );
 
         SurfaceScope::new(
@@ -307,15 +311,18 @@ impl Styled for Citation {
 
 fn attach_citation_interaction(
     interactive: Stateful<gpui::Div>,
+    id: &ElementId,
     focus_handle: Option<&FocusHandle>,
     handler: Option<ClickHandler>,
+    window: &Window,
+    cx: &mut App,
 ) -> Stateful<gpui::Div> {
     let interactive = attach_tab_focus(interactive, focus_handle, true);
-    attach_click_activation(interactive, handler)
+    attach_click_activation(interactive, id, handler, window, cx)
 }
 
 impl RenderOnce for Citation {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let hover_surface = theme.color(Token::ColorAccentBgSubtle);
         let hover_ink = theme.color(Token::ColorAccentText);
@@ -353,6 +360,7 @@ impl RenderOnce for Citation {
         cite.style().refine(&self.refinement);
 
         let id_for_debug = self.id.clone();
+        let id_for_interaction = self.id.clone();
         attach_citation_interaction(
             cite.id(self.id)
                 .debug_selector(move || id_for_debug.to_string())
@@ -360,8 +368,11 @@ impl RenderOnce for Citation {
                 .aria_label(a11y_label)
                 .hover(move |s| s.bg(hover_surface).text_color(hover_ink))
                 .focus_visible(move |s| s.shadow(focus_ring)),
+            &id_for_interaction,
             self.focus_handle.as_ref(),
             self.on_click,
+            window,
+            cx,
         )
     }
 }
@@ -419,7 +430,7 @@ impl Styled for CitationList {
 }
 
 impl RenderOnce for CitationList {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
         let zero = zero_length(theme);
@@ -440,7 +451,7 @@ impl RenderOnce for CitationList {
         }
 
         for citation in self.items {
-            list = list.child(citation.render_source_card(theme));
+            list = list.child(citation.render_source_card(theme, window, cx));
         }
 
         list.style().refine(&self.refinement);

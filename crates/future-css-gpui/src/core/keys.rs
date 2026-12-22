@@ -3,9 +3,17 @@
 
 #![allow(dead_code, reason = "used by interactive components in Phase 1+")]
 
+use crate::{
+    Theme,
+    core::{
+        a11y::A11yClickListener,
+        styling::{HORIZONTAL_SCROLL_PAGE_RATIO, focus_ring_shadows, horizontal_scroll_step},
+    },
+};
 use gpui::{
-    App, Bounds, ClickEvent, Div, FocusHandle, InteractiveElement as _, KeyboardClickEvent,
-    MouseButton, Stateful, StatefulInteractiveElement as _, Window,
+    App, Bounds, ClickEvent, Div, ElementId, FocusHandle, InteractiveElement as _,
+    KeyboardClickEvent, MouseButton, ScrollHandle, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, point, px,
 };
 use std::rc::Rc;
 
@@ -65,15 +73,34 @@ pub(crate) fn attach_tab_focus(
     }
 }
 
-/// Attaches pointer click and `Enter`/`Space` keyboard activation with
-/// propagation stopped so nested interactive controls do not activate parents.
+/// Attaches pointer click, `Enter`/`Space` keyboard activation, and direct
+/// AccessKit `Action::Click` routing with propagation stopped so nested
+/// interactive controls do not activate parents and screen-reader clicks never
+/// fall back to center-point hit testing.
 pub(crate) fn attach_click_activation(
     el: Stateful<Div>,
+    #[cfg_attr(not(feature = "testing"), allow(unused_variables))] id: &ElementId,
     handler: Option<ClickCallback>,
+    #[cfg_attr(not(feature = "testing"), allow(unused_variables))] window: &Window,
+    #[cfg_attr(not(feature = "testing"), allow(unused_variables))] cx: &mut App,
 ) -> Stateful<Div> {
     if let Some(handler) = handler {
         let click_handler = Rc::clone(&handler);
-        let key_handler = handler;
+        let key_handler = Rc::clone(&handler);
+        let a11y_listener: A11yClickListener = Rc::new(move |window, cx| {
+            let click = ClickEvent::Keyboard(KeyboardClickEvent {
+                button: gpui::KeyboardButton::Enter,
+                bounds: Bounds::default(),
+            });
+            handler(&click, window, cx);
+        });
+        #[cfg(feature = "testing")]
+        crate::core::a11y::record_a11y_click_listener(
+            cx,
+            window.window_handle().window_id(),
+            id,
+            Rc::clone(&a11y_listener),
+        );
         el.on_click(move |event, window, cx| {
             // Keyboard activation is handled via `on_key_down` + `core::keys`
             // so key-down + key-up never double-fires.
@@ -94,7 +121,12 @@ pub(crate) fn attach_click_activation(
                 key_handler(&click, window, cx);
             }
         })
+        .on_a11y_action(accesskit::Action::Click, move |_, window, cx| {
+            a11y_listener(window, cx);
+        })
     } else {
+        #[cfg(feature = "testing")]
+        crate::core::a11y::remove_a11y_click_listener(cx, window.window_handle().window_id(), id);
         el.on_click(|event, _, cx| {
             if !matches!(event, ClickEvent::Keyboard(_)) {
                 cx.stop_propagation();
@@ -113,8 +145,13 @@ pub(crate) fn attach_click_activation(
 /// so nested blocked controls do not leak clicks or focus to enclosing cards.
 pub(crate) fn attach_blocked_guards(
     mut el: Stateful<Div>,
+    #[cfg_attr(not(feature = "testing"), allow(unused_variables))] id: &ElementId,
     block_mouse_down: bool,
+    #[cfg_attr(not(feature = "testing"), allow(unused_variables))] window: &Window,
+    #[cfg_attr(not(feature = "testing"), allow(unused_variables))] cx: &mut App,
 ) -> Stateful<Div> {
+    #[cfg(feature = "testing")]
+    crate::core::a11y::remove_a11y_click_listener(cx, window.window_handle().window_id(), id);
     if block_mouse_down {
         // Disabled controls are not focusable; swallow mouse-down too so clicking
         // one inside an interactive parent neither focuses nor presses the parent.
@@ -131,6 +168,74 @@ pub(crate) fn attach_blocked_guards(
         if activation_button(event).is_some() {
             window.prevent_default();
             cx.stop_propagation();
+        }
+    })
+}
+
+/// Wires Tab focus, focus-visible ring, tracked [`ScrollHandle`], and unmodified
+/// horizontal scrolling keys (`ArrowLeft`, `ArrowRight`, `PageUp`, `PageDown`,
+/// `Home`, `End`) onto a horizontally scrollable container.
+pub(crate) fn attach_horizontal_scroll(
+    id: &ElementId,
+    el: Stateful<Div>,
+    scroll_handle: Option<ScrollHandle>,
+    focus_handle: Option<&FocusHandle>,
+    theme: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let handle = if let Some(handle) = scroll_handle {
+        handle
+    } else {
+        let key: ElementId = (id.clone(), "fc-scroll-x").into();
+        window
+            .use_keyed_state(key, cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone()
+    };
+    let step = horizontal_scroll_step(theme, window.rem_size());
+    let focus_ring = focus_ring_shadows(theme);
+    let el = attach_tab_focus(el.track_scroll(&handle), focus_handle, true)
+        .focus_visible(move |s| s.shadow(focus_ring));
+    el.on_key_down(move |event, window, cx| {
+        let mods = event.keystroke.modifiers;
+        if mods.control || mods.alt || mods.platform || mods.function {
+            return;
+        }
+        let Some(key) = from_keystroke(&event.keystroke) else {
+            return;
+        };
+        if !matches!(
+            key,
+            fc_spec::Key::ArrowLeft
+                | fc_spec::Key::ArrowRight
+                | fc_spec::Key::PageUp
+                | fc_spec::Key::PageDown
+                | fc_spec::Key::Home
+                | fc_spec::Key::End
+        ) {
+            return;
+        }
+        let max_x = handle.max_offset().x;
+        if max_x <= px(0.0) {
+            return;
+        }
+        let current = handle.offset();
+        let page = (handle.bounds().size.width * HORIZONTAL_SCROLL_PAGE_RATIO).max(step);
+        let next_x = match key {
+            fc_spec::Key::ArrowRight => (current.x - step).max(-max_x),
+            fc_spec::Key::ArrowLeft => (current.x + step).min(px(0.0)),
+            fc_spec::Key::PageDown => (current.x - page).max(-max_x),
+            fc_spec::Key::PageUp => (current.x + page).min(px(0.0)),
+            fc_spec::Key::Home => px(0.0),
+            fc_spec::Key::End => -max_x,
+            _ => return,
+        };
+        window.prevent_default();
+        cx.stop_propagation();
+        if next_x != current.x {
+            handle.set_offset(point(next_x, current.y));
+            window.refresh();
         }
     })
 }

@@ -4,6 +4,8 @@ use crate::{
     AccessibleName, ActiveTheme, Clipped, Direction, Token,
     components::utilities::Surface,
     core::{
+        a11y::{AUTO_ID_CLAMP, auto_element_id},
+        keys::attach_horizontal_scroll,
         styling::{
             CONTAINER_DEFAULT_REMS, CONTAINER_NARROW_REMS, CONTAINER_WIDE_REMS,
             GRID_AUTO_DEFAULT_REMS, GRID_AUTO_DENSE_REMS, GRID_AUTO_WIDE_REMS, RATIO_LANDSCAPE,
@@ -15,9 +17,10 @@ use crate::{
     },
 };
 use gpui::{
-    AbsoluteLength, AnyElement, App, ElementId, IntoElement, ParentElement, Refineable, RenderOnce,
-    Role, StyleRefinement, Styled, Window, div, prelude::*,
+    AbsoluteLength, AnyElement, App, ElementId, FocusHandle, IntoElement, ParentElement,
+    Refineable, RenderOnce, Role, ScrollHandle, StyleRefinement, Styled, Window, div, prelude::*,
 };
+use std::panic::Location;
 
 /// Gap between children in a [`Stack`], matching `.fc-stack--*` in `layout.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -1328,6 +1331,8 @@ pub struct ScrollX {
     id: ElementId,
     label: AccessibleName,
     hide_scrollbar: bool,
+    scroll_handle: Option<ScrollHandle>,
+    focus_handle: Option<FocusHandle>,
     refinement: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -1340,6 +1345,8 @@ impl ScrollX {
             id: id.into(),
             label,
             hide_scrollbar: false,
+            scroll_handle: None,
+            focus_handle: None,
             refinement: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -1349,6 +1356,20 @@ impl ScrollX {
     #[must_use]
     pub fn hide_scrollbar(mut self, hide: bool) -> Self {
         self.hide_scrollbar = hide;
+        self
+    }
+
+    /// Tracks an explicit [`ScrollHandle`] instead of allocating keyed state.
+    #[must_use]
+    pub fn scroll_handle(mut self, handle: ScrollHandle) -> Self {
+        self.scroll_handle = Some(handle);
+        self
+    }
+
+    /// Tracks an explicit [`FocusHandle`] on the scroll region (tab stop is forced on).
+    #[must_use]
+    pub fn focus_handle(mut self, handle: FocusHandle) -> Self {
+        self.focus_handle = Some(handle);
         self
     }
 }
@@ -1366,7 +1387,7 @@ impl Styled for ScrollX {
 }
 
 impl RenderOnce for ScrollX {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
         let inner = justify_start(
@@ -1374,11 +1395,11 @@ impl RenderOnce for ScrollX {
             direction,
         )
         .children(self.children);
+        let id = self.id;
         let mut el = div()
-            .id(self.id)
+            .id(id.clone())
             .role(Role::Region)
             .aria_label(self.label.to_string())
-            .focusable()
             .flex()
             .flex_row()
             .min_w(zero_length(theme))
@@ -1388,6 +1409,15 @@ impl RenderOnce for ScrollX {
             el = el.scrollbar_width(zero_length(theme));
         }
         el.style().refine(&self.refinement);
+        let el = attach_horizontal_scroll(
+            &id,
+            el,
+            self.scroll_handle,
+            self.focus_handle.as_ref(),
+            theme,
+            window,
+            cx,
+        );
         el.child(inner)
     }
 }
@@ -1404,9 +1434,13 @@ pub enum ClampLines {
 }
 
 /// Multi-line clamped text (`.fc-clamp-2` / `.fc-clamp-3`).
+///
+/// Automatically receives a stable [`Role::Label`] node carrying the full
+/// untruncated text via `aria_label` even when [`Clamp::id`] is omitted.
 #[derive(IntoElement)]
 pub struct Clamp {
     id: Option<ElementId>,
+    caller: &'static Location<'static>,
     text: Clipped,
     lines: ClampLines,
     refinement: StyleRefinement,
@@ -1414,17 +1448,19 @@ pub struct Clamp {
 
 impl Clamp {
     /// Creates clamped text defaulting to two lines.
+    #[track_caller]
     #[must_use]
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             id: None,
+            caller: Location::caller(),
             text: Clipped::lines(text, 2),
             lines: ClampLines::Two,
             refinement: StyleRefinement::default(),
         }
     }
 
-    /// Sets an element id so gpui exposes the full text to assistive technology.
+    /// Overrides the auto-generated element id for this clamped text node.
     #[must_use]
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
@@ -1446,7 +1482,7 @@ impl Styled for Clamp {
 }
 
 impl RenderOnce for Clamp {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let count = match self.lines {
             ClampLines::Two => 2,
@@ -1456,13 +1492,9 @@ impl RenderOnce for Clamp {
         el.style().refine(&self.refinement);
         let full = self.text.full_text().to_owned();
         el = el.child(full.clone());
-        if let Some(id) = self.id {
-            el.id(id)
-                .role(Role::Label)
-                .aria_label(full)
-                .into_any_element()
-        } else {
-            el.into_any_element()
-        }
+        let id = self
+            .id
+            .unwrap_or_else(|| auto_element_id(AUTO_ID_CLAMP, self.caller, window, cx));
+        el.id(id).role(Role::Label).aria_label(full)
     }
 }

@@ -115,6 +115,20 @@ pub(crate) const INLINE_CODE_FONT_SIZE_EM: f32 = 0.9375;
 pub(crate) const INLINE_CODE_PAD_INLINE_EM: f32 = 0.25;
 pub(crate) const CODE_COPY_HOVER_MIX: f32 = 0.10;
 
+/// Keyboard horizontal scrolling constants shared by `ScrollX` and `CodeBlock`.
+pub(crate) const HORIZONTAL_SCROLL_STEP_SCALE: f32 = 3.0;
+const HORIZONTAL_SCROLL_FALLBACK_STEP_PX: f32 = 48.0;
+pub(crate) const HORIZONTAL_SCROLL_PAGE_RATIO: f32 = 0.85;
+
+/// Resolves the horizontal arrow-key scroll step from `Token::Space4` (`3 * 1rem`, fallback `48px`).
+#[must_use]
+pub(crate) fn horizontal_scroll_step(theme: Theme, rem_size: Pixels) -> Pixels {
+    scaled_length(theme, Token::Space4, HORIZONTAL_SCROLL_STEP_SCALE).map_or_else(
+        || gpui::px(HORIZONTAL_SCROLL_FALLBACK_STEP_PX),
+        |length| length.to_pixels(rem_size),
+    )
+}
+
 /// Background surface tokens from `utilities.css` and `tokens.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum SurfaceKind {

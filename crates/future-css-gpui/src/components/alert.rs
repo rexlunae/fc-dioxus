@@ -267,21 +267,27 @@ impl Styled for Alert {
     }
 }
 
-fn build_dismiss_button(
+struct DismissButtonSpec<'a> {
     id: ElementId,
     label: SharedString,
     fg: Hsla,
-    focus_handle: Option<&FocusHandle>,
+    focus_handle: Option<&'a FocusHandle>,
     handler: DismissHandler,
     theme: Theme,
+}
+
+fn build_dismiss_button(
+    spec: DismissButtonSpec<'_>,
+    window: &Window,
+    cx: &mut App,
 ) -> Stateful<Div> {
-    let direction = theme.direction();
+    let direction = spec.theme.direction();
     let clear = transparent_color();
-    let hover_bg = mix(clear, fg, ALERT_DISMISS_HOVER_MIX);
-    let focus_ring = focus_ring_shadows(theme);
+    let hover_bg = mix(clear, spec.fg, ALERT_DISMISS_HOVER_MIX);
+    let focus_ring = focus_ring_shadows(spec.theme);
     let icon_size = IconSize::Sm
-        .length(theme)
-        .unwrap_or_else(|| zero_length(theme));
+        .length(spec.theme)
+        .unwrap_or_else(|| zero_length(spec.theme));
 
     let mut btn = div()
         .flex()
@@ -289,38 +295,45 @@ fn build_dismiss_button(
         .justify_center()
         .flex_shrink_0()
         .bg(clear)
-        .text_color(fg)
+        .text_color(spec.fg)
         .cursor_pointer()
-        .p(zero_length(theme));
-    if let Some(target) = theme.length(Token::SizeTargetMin) {
+        .p(zero_length(spec.theme));
+    if let Some(target) = spec.theme.length(Token::SizeTargetMin) {
         btn = btn.w(target).h(target);
     }
-    if let Some(neg_top) = scaled_length(theme, Token::Space05, -1.0) {
+    if let Some(neg_top) = scaled_length(spec.theme, Token::Space05, -1.0) {
         btn = btn.mt(neg_top);
     }
-    if let Some(radius) = theme.length(Token::RadiusMd) {
+    if let Some(radius) = spec.theme.length(Token::RadiusMd) {
         btn = btn.rounded(radius);
     }
 
-    let id_for_debug = id.clone();
+    let id_for_debug = spec.id.clone();
+    let id_for_interaction = spec.id.clone();
     let interactive = attach_tab_focus(
-        btn.id(id)
+        btn.id(spec.id)
             .debug_selector(move || id_for_debug.to_string())
             .role(Role::Button)
-            .aria_label(label)
+            .aria_label(spec.label)
             .child(icon_svg_colored(
                 IconName::Close,
                 icon_size,
-                Some(fg),
+                Some(spec.fg),
                 direction,
             ))
             .hover(move |s| s.bg(hover_bg))
             .focus_visible(move |s| s.shadow(focus_ring)),
-        focus_handle,
+        spec.focus_handle,
         true,
     );
 
-    attach_click_activation(interactive, Some(handler))
+    attach_click_activation(
+        interactive,
+        &id_for_interaction,
+        Some(spec.handler),
+        window,
+        cx,
+    )
 }
 
 fn build_alert_shell(id: &ElementId, banner: bool, palette: AlertPalette, theme: Theme) -> Div {
@@ -432,7 +445,7 @@ fn build_alert_content(
 }
 
 impl RenderOnce for Alert {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
         let palette = self.tone.palette(theme);
@@ -493,12 +506,16 @@ impl RenderOnce for Alert {
                 |name| name.to_string().into(),
             );
             row = row.child(build_dismiss_button(
-                (self.id.clone(), "dismiss").into(),
-                dismiss_label,
-                palette.fg,
-                self.dismiss_focus_handle.as_ref(),
-                handler,
-                theme,
+                DismissButtonSpec {
+                    id: (self.id.clone(), "dismiss").into(),
+                    label: dismiss_label,
+                    fg: palette.fg,
+                    focus_handle: self.dismiss_focus_handle.as_ref(),
+                    handler,
+                    theme,
+                },
+                window,
+                cx,
             ));
         }
 

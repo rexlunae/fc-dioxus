@@ -5,6 +5,7 @@ use crate::{
     ActiveTheme, Direction, HeadingLevel, Theme, Token,
     components::layout::StackGap,
     core::{
+        a11y::{AUTO_ID_TEXT, auto_element_id},
         styling::{
             apply_font_tokens, apply_type_token, ch_length, text_end, text_start, zero_length,
         },
@@ -15,6 +16,7 @@ use gpui::{
     App, ElementId, Hsla, IntoElement, ParentElement, Refineable, RenderOnce, Role, SharedString,
     StyleRefinement, Styled, Window, div, prelude::*,
 };
+use std::panic::Location;
 
 /// Named type scale roles from `type.css`, plus `Display`, `Caption`, and `Overline`.
 ///
@@ -208,6 +210,7 @@ impl TextAlign {
 #[derive(IntoElement)]
 pub struct Text {
     id: Option<ElementId>,
+    caller: &'static Location<'static>,
     content: SharedString,
     role: TextRole,
     tone: TextTone,
@@ -221,10 +224,15 @@ pub struct Text {
 
 impl Text {
     /// Body text with the default role and foreground tone.
+    ///
+    /// Automatically receives a stable [`Role::Label`] node for assistive
+    /// technology even when [`Text::id`] is omitted.
+    #[track_caller]
     #[must_use]
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
             id: None,
+            caller: Location::caller(),
             content: text.into(),
             role: TextRole::Body,
             tone: TextTone::Default,
@@ -237,7 +245,8 @@ impl Text {
         }
     }
 
-    /// Sets an element id so gpui exposes a [`Role::Label`] node to assistive technology.
+    /// Overrides the auto-generated element id and attaches a debug selector
+    /// for tests.
     #[must_use]
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
@@ -308,7 +317,7 @@ impl Styled for Text {
 }
 
 impl RenderOnce for Text {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let direction = theme.direction();
         let surface = active_surface(cx, theme);
@@ -346,20 +355,21 @@ impl RenderOnce for Text {
             self.content
         };
         el = el.child(shown);
-        if let Some(id) = self.id {
+        let stateful = if let Some(id) = self.id {
             #[cfg(feature = "testing")]
             if let Some(color) = self.tone.color_in_surface(surface) {
                 crate::core::surface::record_resolved_text_color(cx, &id, color);
             }
             let id_for_debug = id.clone();
-            el.id(id)
-                .debug_selector(move || id_for_debug.to_string())
-                .role(Role::Label)
-                .aria_label(a11y_label)
-                .into_any_element()
+            el.id(id).debug_selector(move || id_for_debug.to_string())
         } else {
-            el.into_any_element()
-        }
+            let id = auto_element_id(AUTO_ID_TEXT, self.caller, window, cx);
+            el.id(id)
+        };
+        stateful
+            .role(Role::Label)
+            .aria_label(a11y_label)
+            .into_any_element()
     }
 }
 

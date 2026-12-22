@@ -11,12 +11,16 @@ use future_css_gpui::{
             Container, ContainerWidth, Cover, Frame, FrameRatio, GridAuto, GridAutoGap,
             GridAutoMin, Inline, ScrollX, SidebarLayout, Stack, StackGap, SurfaceBox,
         },
+        spinner::ShimmerText,
         typography::{Heading, Prose, Text, TextAlign, TextRole, TextTone},
         utilities::{Surface, Truncate, Utility, VisuallyHidden, apply_utilities},
     },
-    testing::a11y_snapshot,
+    testing::{A11yNode, a11y_node_ids_for, a11y_snapshot},
 };
-use gpui::{Context, IntoElement, Render, TestAppContext, Window, div, prelude::*, px};
+use gpui::{
+    Context, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Render, ScrollHandle,
+    TestAppContext, VisualTestContext, Window, div, prelude::*, px,
+};
 
 struct HeadingFixture;
 
@@ -699,4 +703,231 @@ fn clamp_and_grid_auto_columns_shrink_without_overflow_in_ltr_and_rtl(cx: &mut T
             );
         }
     }
+}
+
+fn flatten_nodes(nodes: &[A11yNode]) -> Vec<&A11yNode> {
+    let mut out = Vec::new();
+    for node in nodes {
+        out.push(node);
+        out.extend(flatten_nodes(&node.children));
+    }
+    out
+}
+
+fn press_and_release_key(cx: &mut VisualTestContext, raw: &'static str) {
+    let Ok(keystroke) = Keystroke::parse(raw) else {
+        return;
+    };
+    cx.simulate_event(KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(KeyUpEvent { keystroke });
+    cx.run_until_parked();
+}
+
+struct DefaultA11yTextFixture;
+
+impl Render for DefaultA11yTextFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let mut root = div()
+            .flex()
+            .flex_col()
+            .w(px(240.0))
+            .child(Text::new("Plain body copy"))
+            .child(Text::new("Section kicker").role(TextRole::Overline))
+            .child(ShimmerText::new("Generating reply"))
+            .child(VisuallyHidden::new("Hidden shortcut hint"))
+            .child(VisuallyHidden::container().child(Text::new("Nested hidden label")))
+            .child(Truncate::clipped(Clipped::chars("Full truncated value", 8)))
+            .child(Clamp::new("Full clamped paragraph text").lines(ClampLines::Two));
+        for _ in 0..3 {
+            root = root.child(Text::new("Repeated item"));
+        }
+        root
+    }
+}
+
+#[gpui::test]
+fn default_text_primitives_expose_labels_and_stable_distinct_loop_ids(cx: &mut TestAppContext) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let (_view, view_cx) = cx.add_window_view(|_, _| DefaultA11yTextFixture);
+    let tree = a11y_snapshot(view_cx).unwrap_or_default();
+    let flat = flatten_nodes(&tree);
+
+    for expected in [
+        "Plain body copy",
+        "Section kicker",
+        "Generating reply",
+        "Hidden shortcut hint",
+        "Nested hidden label",
+        "Full truncated value",
+        "Full clamped paragraph text",
+    ] {
+        assert!(
+            flat.iter()
+                .any(|node| node.role == "Label" && node.name.as_deref() == Some(expected)),
+            "expected Label {expected:?} without explicit .id(...) in {tree:?}"
+        );
+    }
+    assert!(
+        !flat
+            .iter()
+            .any(|node| node.role == "Label" && node.name.is_none()),
+        "VisuallyHidden::container() must not emit an unnamed Label node: {tree:?}"
+    );
+
+    let first = a11y_node_ids_for(view_cx, "Label", "Repeated item");
+    assert!(first.is_some());
+    let Some((frame_1, ids_1)) = first else {
+        return;
+    };
+    assert_eq!(ids_1.len(), 3, "expected 3 loop siblings: {ids_1:?}");
+    let unique_1: std::collections::HashSet<&str> = ids_1.iter().map(String::as_str).collect();
+    assert_eq!(
+        unique_1.len(),
+        3,
+        "loop siblings must receive distinct AccessKit node IDs: {ids_1:?}"
+    );
+
+    // Force a genuinely new render pass/frame and confirm IDs stay identical.
+    view_cx.update(|window, _| window.refresh());
+    view_cx.run_until_parked();
+    let second = a11y_node_ids_for(view_cx, "Label", "Repeated item");
+    assert!(second.is_some());
+    let Some((frame_2, ids_2)) = second else {
+        return;
+    };
+    assert!(
+        frame_2 > frame_1,
+        "expected newer frame number ({frame_2} > {frame_1})"
+    );
+    assert_eq!(
+        ids_1, ids_2,
+        "auto-generated AccessKit node IDs must remain identical across consecutive frames"
+    );
+}
+
+struct ScrollXKeyboardFixture {
+    scroll_handle: Option<ScrollHandle>,
+    focus_handle: Option<FocusHandle>,
+}
+
+impl Render for ScrollXKeyboardFixture {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(label) = AccessibleName::try_from("Keyboard overflow strip").ok() else {
+            return div().into_any_element();
+        };
+        let mut strip = ScrollX::new("kbd-scroll-strip", label).w(px(200.0));
+        if let Some(handle) = self.scroll_handle.clone() {
+            strip = strip.scroll_handle(handle);
+        }
+        if let Some(handle) = self.focus_handle.clone() {
+            strip = strip.focus_handle(handle);
+        }
+        strip
+            .child(
+                div()
+                    .debug_selector(|| "kbd-ox-1".to_owned())
+                    .w(px(100.0))
+                    .h(px(24.0))
+                    .child("One"),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "kbd-ox-2".to_owned())
+                    .w(px(100.0))
+                    .h(px(24.0))
+                    .child("Two"),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "kbd-ox-3".to_owned())
+                    .w(px(100.0))
+                    .h(px(24.0))
+                    .child("Three"),
+            )
+            .into_any_element()
+    }
+}
+
+#[gpui::test]
+fn scroll_x_is_tab_focusable_and_scrolls_with_keyboard_keys(cx: &mut TestAppContext) {
+    cx.update(|cx| Theme::install(cx, Scheme::Light));
+    let scroll_handle = ScrollHandle::new();
+    let focus_handle = cx.update(|cx| cx.focus_handle());
+
+    let (_view, view_cx) = cx.add_window_view(|_, _| ScrollXKeyboardFixture {
+        scroll_handle: Some(scroll_handle.clone()),
+        focus_handle: Some(focus_handle.clone()),
+    });
+    view_cx.run_until_parked();
+
+    let focused = view_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    assert_eq!(focused, Some(focus_handle));
+
+    let initial_ox3 = view_cx.debug_bounds("kbd-ox-3");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+    assert_eq!(scroll_handle.max_offset().x, px(100.0));
+    assert_eq!(initial_ox3.map(|b| b.origin.x), Some(px(200.0)));
+
+    // Modified keys do not scroll.
+    press_and_release_key(view_cx, "ctrl-right");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+
+    // ArrowRight moves by 3 * Space4 (48px).
+    press_and_release_key(view_cx, "right");
+    let after_right = view_cx.debug_bounds("kbd-ox-3");
+    assert_eq!(scroll_handle.offset().x, px(-48.0));
+    assert_eq!(after_right.map(|b| b.origin.x), Some(px(152.0)));
+
+    // End scrolls fully to -max_offset.x, bringing ox-3 right edge into [0, 200].
+    press_and_release_key(view_cx, "end");
+    let after_end = view_cx.debug_bounds("kbd-ox-3");
+    assert_eq!(scroll_handle.offset().x, px(-100.0));
+    assert!(
+        after_end.is_some_and(|b| b.origin.x >= px(0.0) && b.origin.x + b.size.width <= px(200.0)),
+        "End key must scroll ox-3 inside [0, 200] viewport: {after_end:?}"
+    );
+
+    // ArrowLeft steps back toward 0.
+    press_and_release_key(view_cx, "left");
+    assert_eq!(scroll_handle.offset().x, px(-52.0));
+
+    // Home returns to origin.
+    press_and_release_key(view_cx, "home");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+    assert_eq!(
+        view_cx.debug_bounds("kbd-ox-3").map(|b| b.origin.x),
+        Some(px(200.0))
+    );
+
+    // PageDown / PageUp also clamp cleanly to [-max_offset.x, 0].
+    press_and_release_key(view_cx, "pagedown");
+    assert_eq!(scroll_handle.offset().x, px(-100.0));
+    press_and_release_key(view_cx, "pageup");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+
+    // Default keyed ScrollHandle and implicit tab stop also work without caller handles.
+    let (_default_view, default_cx) = cx.add_window_view(|_, _| ScrollXKeyboardFixture {
+        scroll_handle: None,
+        focus_handle: None,
+    });
+    default_cx.run_until_parked();
+    let default_focus = default_cx.update(|window, cx| {
+        window.focus_next(cx);
+        window.focused(cx)
+    });
+    assert!(default_focus.is_some());
+    press_and_release_key(default_cx, "end");
+    let default_ox3 = default_cx.debug_bounds("kbd-ox-3");
+    assert!(
+        default_ox3
+            .is_some_and(|b| b.origin.x >= px(0.0) && b.origin.x + b.size.width <= px(200.0)),
+        "keyed ScrollHandle must scroll default ScrollX on End: {default_ox3:?}"
+    );
 }

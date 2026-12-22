@@ -13,7 +13,7 @@ use future_css_gpui::{
 };
 use gpui::{
     Context, FocusHandle, FontStyle, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
-    Render, TestAppContext, VisualTestContext, Window, div, prelude::*, px,
+    Render, ScrollHandle, TestAppContext, VisualTestContext, Window, div, prelude::*, px,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -526,15 +526,18 @@ const LONG_SINGLE_LINE: &str = "let long_identifier_value = \"one two three four
 
 struct ScrollableCodeBlockFixture {
     scroll: bool,
+    scroll_handle: Option<ScrollHandle>,
 }
 
 impl Render for ScrollableCodeBlockFixture {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(200.0)).child(
-            CodeBlock::new("scroll-cb", LONG_SINGLE_LINE)
-                .language(Some("rust"))
-                .scroll(self.scroll),
-        )
+        let mut block = CodeBlock::new("scroll-cb", LONG_SINGLE_LINE)
+            .language(Some("rust"))
+            .scroll(self.scroll);
+        if let Some(handle) = self.scroll_handle.clone() {
+            block = block.scroll_handle(handle);
+        }
+        div().w(px(200.0)).child(block)
     }
 }
 
@@ -542,8 +545,10 @@ impl Render for ScrollableCodeBlockFixture {
 fn code_block_scroll_keeps_single_line_height_and_focusable_scroll_region(cx: &mut TestAppContext) {
     cx.update(|cx| Theme::install(cx, Scheme::Light));
 
-    let (_wrap_view, wrap_cx) =
-        cx.add_window_view(|_, _| ScrollableCodeBlockFixture { scroll: false });
+    let (_wrap_view, wrap_cx) = cx.add_window_view(|_, _| ScrollableCodeBlockFixture {
+        scroll: false,
+        scroll_handle: None,
+    });
     wrap_cx.run_until_parked();
     let wrap_bounds = wrap_cx.debug_bounds("scroll-cb-source");
     let wrap_focus = wrap_cx.update(|window, cx| {
@@ -551,8 +556,11 @@ fn code_block_scroll_keeps_single_line_height_and_focusable_scroll_region(cx: &m
         window.focused(cx)
     });
 
-    let (_scroll_view, scroll_cx) =
-        cx.add_window_view(|_, _| ScrollableCodeBlockFixture { scroll: true });
+    let scroll_handle = ScrollHandle::new();
+    let (_scroll_view, scroll_cx) = cx.add_window_view(|_, _| ScrollableCodeBlockFixture {
+        scroll: true,
+        scroll_handle: Some(scroll_handle.clone()),
+    });
     let scroll_tree = a11y_snapshot(scroll_cx).unwrap_or_default();
     let scroll_flat = flatten_nodes(&scroll_tree);
     let scroll_bounds = scroll_cx.debug_bounds("scroll-cb-source");
@@ -589,6 +597,37 @@ fn code_block_scroll_keeps_single_line_height_and_focusable_scroll_region(cx: &m
         scroll_focus.is_some(),
         "scroll(true) CodeBlock source region must be keyboard focusable for horizontal scrolling"
     );
+
+    let max_x = scroll_handle.max_offset().x;
+    assert!(
+        max_x > px(0.0),
+        "expected overflowing CodeBlock to have positive max_offset.x, got {max_x:?}"
+    );
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+
+    press_and_release_key(scroll_cx, "right");
+    let after_right = scroll_handle.offset().x;
+    assert!(
+        after_right < px(0.0) && after_right >= -max_x,
+        "ArrowRight must scroll CodeBlock horizontally: {after_right:?} (max {max_x:?})"
+    );
+
+    press_and_release_key(scroll_cx, "end");
+    assert_eq!(scroll_handle.offset().x, -max_x);
+
+    press_and_release_key(scroll_cx, "left");
+    assert!(
+        scroll_handle.offset().x > -max_x && scroll_handle.offset().x <= px(0.0),
+        "ArrowLeft must scroll back toward 0"
+    );
+
+    press_and_release_key(scroll_cx, "home");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
+
+    press_and_release_key(scroll_cx, "pagedown");
+    assert!(scroll_handle.offset().x < px(0.0));
+    press_and_release_key(scroll_cx, "pageup");
+    assert_eq!(scroll_handle.offset().x, px(0.0));
 }
 
 // ---- Finding 7: CitationList shrinks < 12rem and equalizes wrapped row heights ----

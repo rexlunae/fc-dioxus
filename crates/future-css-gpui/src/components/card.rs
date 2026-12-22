@@ -405,8 +405,11 @@ fn build_footer_slot(
 
 fn attach_card_interactions(
     mut card_el: Stateful<Div>,
+    id: &ElementId,
     theme: Theme,
     on_click: Option<ClickHandler>,
+    window: &Window,
+    cx: &mut App,
 ) -> Stateful<Div> {
     let hover_border = theme.color(Token::ColorBorderDefault);
     let hover_shadows = theme.shadows(Token::ShadowOverlay);
@@ -432,11 +435,11 @@ fn attach_card_interactions(
         })
         .focus_visible(move |s| s.border_color(focus_border).shadow(focus_ring));
 
-    attach_click_activation(card_el, on_click)
+    attach_click_activation(card_el, id, on_click, window, cx)
 }
 
 impl RenderOnce for Card {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let surface_style = self.surface.resolved(theme);
         let surface_context = if self.surface == CardSurface::Feature {
@@ -486,6 +489,7 @@ impl RenderOnce for Card {
         el.style().refine(&self.refinement);
 
         let id_for_debug = self.id.clone();
+        let id_for_interaction = self.id.clone();
         let mut card_el = el
             .id(self.id)
             .debug_selector(move || id_for_debug.to_string());
@@ -500,9 +504,16 @@ impl RenderOnce for Card {
         }
         card_el = attach_tab_focus(card_el, self.focus_handle.as_ref(), can_activate);
         if can_activate {
-            card_el = attach_card_interactions(card_el, theme, self.on_click);
+            card_el = attach_card_interactions(
+                card_el,
+                &id_for_interaction,
+                theme,
+                self.on_click,
+                window,
+                cx,
+            );
         } else if is_interactive_surface {
-            card_el = attach_blocked_guards(card_el, true);
+            card_el = attach_blocked_guards(card_el, &id_for_interaction, true, window, cx);
         }
 
         SurfaceScope::new(surface_context, with_node_extras(card_el, extras))

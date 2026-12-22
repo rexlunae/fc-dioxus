@@ -3,7 +3,7 @@
 use crate::{
     AccessibleName, ActiveTheme, Theme, Token,
     core::{
-        a11y::{NodeExtras, with_node_extras},
+        a11y::{AUTO_ID_SHIMMER_TEXT, NodeExtras, auto_element_id, with_node_extras},
         spinner::{SpinnerDrawing, spinner_canvas},
         styling::{
             SPINNER_ARC_DURATION_SCALE, SPINNER_BARS_DURATION_SCALE, SPINNER_DOTS_DURATION_SCALE,
@@ -18,7 +18,7 @@ use gpui::{
     AbsoluteLength, App, ElementId, Hsla, IntoElement, Refineable, RenderOnce, Role, SharedString,
     StyleRefinement, Styled, Window, div, prelude::*,
 };
-use std::time::Duration;
+use std::{panic::Location, time::Duration};
 
 /// Drawing style chosen by what work is happening, matching `.fc-spinner--*` in `spinner.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -306,22 +306,29 @@ impl RenderOnce for Spinner {
 #[derive(IntoElement)]
 pub struct ShimmerText {
     id: Option<ElementId>,
+    caller: &'static Location<'static>,
     text: SharedString,
     refinement: StyleRefinement,
 }
 
 impl ShimmerText {
     /// Creates a status text run.
+    ///
+    /// Automatically receives a stable [`Role::Label`] node for assistive
+    /// technology even when [`ShimmerText::id`] is omitted.
+    #[track_caller]
     #[must_use]
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
             id: None,
+            caller: Location::caller(),
             text: text.into(),
             refinement: StyleRefinement::default(),
         }
     }
 
-    /// Sets an element id so gpui exposes a [`Role::Label`] node to assistive technology.
+    /// Overrides the auto-generated element id and attaches a debug selector
+    /// for tests.
     #[must_use]
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
@@ -336,7 +343,7 @@ impl Styled for ShimmerText {
 }
 
 impl RenderOnce for ShimmerText {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let fg = active_surface(cx, theme).muted;
         let mut el = div().text_color(fg);
@@ -344,17 +351,18 @@ impl RenderOnce for ShimmerText {
 
         let label = self.text.clone();
         el = el.child(self.text);
-        if let Some(id) = self.id {
+        let stateful = if let Some(id) = self.id {
             #[cfg(feature = "testing")]
             crate::core::surface::record_resolved_text_color(cx, &id, fg);
             let id_for_debug = id.clone();
-            el.id(id)
-                .debug_selector(move || id_for_debug.to_string())
-                .role(Role::Label)
-                .aria_label(label)
-                .into_any_element()
+            el.id(id).debug_selector(move || id_for_debug.to_string())
         } else {
-            el.into_any_element()
-        }
+            let id = auto_element_id(AUTO_ID_SHIMMER_TEXT, self.caller, window, cx);
+            el.id(id)
+        };
+        stateful
+            .role(Role::Label)
+            .aria_label(label)
+            .into_any_element()
     }
 }

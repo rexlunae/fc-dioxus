@@ -4,6 +4,7 @@ use crate::{
     ActiveTheme, Clipped, Theme, Token,
     components::typography::{TextAlign, TextRole, TextTone},
     core::{
+        a11y::{AUTO_ID_TRUNCATE, AUTO_ID_VISUALLY_HIDDEN, auto_element_id},
         styling::{SurfaceKind, pad_block, pad_inline, surface_bg, visually_hidden, zero_length},
         surface::active_surface,
     },
@@ -12,6 +13,7 @@ use gpui::{
     App, BoxShadow, ElementId, Hsla, IntoElement, ParentElement, Refineable, RenderOnce, Role,
     SharedString, StyleRefinement, Styled, Window, div, prelude::*,
 };
+use std::panic::Location;
 
 /// Semantic surface treatments from `utilities.css` and `tokens.css`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -80,11 +82,12 @@ impl Surface {
 /// Content hidden visually while remaining in the tree for assistive technology,
 /// matching `.fc-u-visually-hidden` from `utilities.css`.
 ///
-/// Attach an [`ElementId`] via [`VisuallyHidden::id`] to expose a [`Role::Label`]
-/// node to screen readers and `a11y_snapshot`.
+/// Automatically receives a stable element id even when [`VisuallyHidden::id`]
+/// is omitted, exposing a [`Role::Label`] node whenever constructed with text.
 #[derive(IntoElement)]
 pub struct VisuallyHidden {
     id: Option<ElementId>,
+    caller: &'static Location<'static>,
     text: Option<SharedString>,
     refinement: StyleRefinement,
     children: Vec<gpui::AnyElement>,
@@ -92,10 +95,12 @@ pub struct VisuallyHidden {
 
 impl VisuallyHidden {
     /// Visually hidden text.
+    #[track_caller]
     #[must_use]
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
             id: None,
+            caller: Location::caller(),
             text: Some(text.into()),
             refinement: StyleRefinement::default(),
             children: Vec::new(),
@@ -103,17 +108,19 @@ impl VisuallyHidden {
     }
 
     /// An empty visually hidden container for arbitrary child elements.
+    #[track_caller]
     #[must_use]
     pub fn container() -> Self {
         Self {
             id: None,
+            caller: Location::caller(),
             text: None,
             refinement: StyleRefinement::default(),
             children: Vec::new(),
         }
     }
 
-    /// Sets an element id so gpui exposes this node to assistive technology.
+    /// Overrides the auto-generated element id for this visually hidden node.
     #[must_use]
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
@@ -140,7 +147,7 @@ impl Styled for VisuallyHidden {
 }
 
 impl RenderOnce for VisuallyHidden {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let mut el = visually_hidden(div(), theme);
         el.style().refine(&self.refinement);
@@ -149,26 +156,26 @@ impl RenderOnce for VisuallyHidden {
             el = el.child(text);
         }
         el = el.children(self.children);
-        if let Some(id) = self.id {
-            let mut stateful = el.id(id).role(Role::Label);
-            if let Some(label) = label {
-                stateful = stateful.aria_label(label);
-            }
-            stateful.into_any_element()
-        } else {
-            el.into_any_element()
+        let id = self
+            .id
+            .unwrap_or_else(|| auto_element_id(AUTO_ID_VISUALLY_HIDDEN, self.caller, window, cx));
+        let mut stateful = el.id(id);
+        if let Some(label) = label {
+            stateful = stateful.role(Role::Label).aria_label(label);
         }
+        stateful
     }
 }
 
 /// Text truncated with an ellipsis when space runs out (`.fc-truncate` / `.fc-clamp-*`).
 ///
-/// When constructed with [`Truncate::clipped`] and given an [`ElementId`], the full
-/// untruncated string stays attached via `aria_label` so assistive technology always
-/// receives the complete value.
+/// Automatically receives a stable [`Role::Label`] node carrying the full
+/// untruncated string via `aria_label` even when [`Truncate::id`] is omitted,
+/// so assistive technology always receives the complete value.
 #[derive(IntoElement)]
 pub struct Truncate {
     id: Option<ElementId>,
+    caller: &'static Location<'static>,
     text: Clipped,
     lines: usize,
     role: Option<TextRole>,
@@ -178,11 +185,13 @@ pub struct Truncate {
 
 impl Truncate {
     /// Single-line truncated text.
+    #[track_caller]
     #[must_use]
     pub fn new(text: impl Into<SharedString>) -> Self {
         let full: SharedString = text.into();
         Self {
             id: None,
+            caller: Location::caller(),
             text: Clipped::lines(full.to_string(), 1),
             lines: 1,
             role: None,
@@ -192,6 +201,7 @@ impl Truncate {
     }
 
     /// Truncated text backed by a [`Clipped`] declaration holding the full value.
+    #[track_caller]
     #[must_use]
     pub fn clipped(text: Clipped) -> Self {
         let lines = match text.mode() {
@@ -200,6 +210,7 @@ impl Truncate {
         };
         Self {
             id: None,
+            caller: Location::caller(),
             text,
             lines,
             role: None,
@@ -208,7 +219,7 @@ impl Truncate {
         }
     }
 
-    /// Sets an element id so gpui exposes the full text to assistive technology.
+    /// Overrides the auto-generated element id for this truncated text node.
     #[must_use]
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
@@ -244,7 +255,7 @@ impl Styled for Truncate {
 }
 
 impl RenderOnce for Truncate {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.fc_theme();
         let surface = active_surface(cx, theme);
         let mut el = div().min_w(zero_length(theme));
@@ -263,18 +274,16 @@ impl RenderOnce for Truncate {
         let full = self.text.full_text().to_owned();
         let shown = self.text.shown();
         el = el.child(shown);
-        if let Some(id) = self.id {
+        let id = if let Some(id) = self.id {
             #[cfg(feature = "testing")]
             if let Some(color) = self.tone.and_then(|t| t.color_in_surface(surface)) {
                 crate::core::surface::record_resolved_text_color(cx, &id, color);
             }
-            el.id(id)
-                .role(Role::Label)
-                .aria_label(full)
-                .into_any_element()
+            id
         } else {
-            el.into_any_element()
-        }
+            auto_element_id(AUTO_ID_TRUNCATE, self.caller, window, cx)
+        };
+        el.id(id).role(Role::Label).aria_label(full)
     }
 }
 

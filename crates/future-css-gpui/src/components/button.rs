@@ -449,8 +449,11 @@ impl ButtonRenderSpec {
 
     fn attach_interactions(
         mut interactive_el: Stateful<Div>,
+        id: &ElementId,
         palette: ButtonPalette,
         on_click: Option<ClickHandler>,
+        window: &Window,
+        cx: &mut App,
     ) -> Stateful<Div> {
         let hover_surface = palette.hover_bg;
         let hover_ink = palette.hover_fg;
@@ -478,10 +481,10 @@ impl ButtonRenderSpec {
                 }
             });
 
-        attach_click_activation(interactive_el, on_click)
+        attach_click_activation(interactive_el, id, on_click, window, cx)
     }
 
-    fn render_element(self, cx: &mut App) -> AnyElement {
+    fn render_element(self, window: &Window, cx: &mut App) -> AnyElement {
         let theme = cx.fc_theme();
         let surface = active_surface(cx, theme);
         let focusable = !self.extras.disabled;
@@ -505,6 +508,7 @@ impl ButtonRenderSpec {
         el.style().refine(&self.refinement);
 
         let id_for_debug = self.id.clone();
+        let id_for_interaction = self.id.clone();
         let mut interactive_el = el
             .id(self.id)
             .debug_selector(move || id_for_debug.to_string())
@@ -526,9 +530,22 @@ impl ButtonRenderSpec {
                 .focus_visible(move |s| s.border_color(focus_border).shadow(focus_ring));
         }
         interactive_el = if interactive {
-            Self::attach_interactions(interactive_el, palette, self.on_click)
+            Self::attach_interactions(
+                interactive_el,
+                &id_for_interaction,
+                palette,
+                self.on_click,
+                window,
+                cx,
+            )
         } else {
-            attach_blocked_guards(interactive_el, extras.disabled)
+            attach_blocked_guards(
+                interactive_el,
+                &id_for_interaction,
+                extras.disabled,
+                window,
+                cx,
+            )
         };
 
         with_node_extras(interactive_el, extras).into_any_element()
@@ -687,7 +704,7 @@ impl Styled for Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let extras = self.node_extras();
         let accessible_label = self.label.clone();
         ButtonRenderSpec {
@@ -707,7 +724,7 @@ impl RenderOnce for Button {
             on_click: self.on_click,
             refinement: self.refinement,
         }
-        .render_element(cx)
+        .render_element(window, cx)
     }
 }
 
@@ -822,7 +839,7 @@ impl Styled for IconButton {
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let extras = self.node_extras();
         ButtonRenderSpec {
             id: self.id,
@@ -836,7 +853,7 @@ impl RenderOnce for IconButton {
             on_click: self.on_click,
             refinement: self.refinement,
         }
-        .render_element(cx)
+        .render_element(window, cx)
     }
 }
 
