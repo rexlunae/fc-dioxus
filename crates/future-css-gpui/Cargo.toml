@@ -6,7 +6,7 @@ edition = "2024"
 # gpui keeps no MSRV and tracks the latest stable Rust, so this crate follows the
 # toolchain pinned beside it, not the workspace's 1.88 floor.
 rust-version = "1.100"
-license = "MIT"
+license-file = "../../LICENSE"
 repository = "https://github.com/rexlunae/fc-dioxus"
 authors = ["Erica Stith"]
 readme = "README.md"
